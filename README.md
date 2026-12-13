@@ -1,14 +1,16 @@
-# sintesaDigital
-Repo ini kami gunakan untuk memantau, menggabungkan, sekaligus menyimpan data project TeFa sintesaDigital
+# SintesaDigital
 
-Update 1:
-ATURAN PENAMAAN DATA:
-1. Data wajib berbahasa inggris;
-2. Data tidak boleh berisikan simbol terlarang;
-3. Data yang dinamai dengan dua kata atau lebih wajib menggunakan penguhubung "-";
-4. Jika ada data yang dinamai dengan penamaan yang sama, wajib ditambahkan nomor "data, data1, data2, data3";
-5. Data tidak boleh berisikan typo pada namanya;
+## 1. Tentang
 
-Update 2:
-6.Penamaan controller, method, dan lain-lain juga wajib menggunakan bahasa inggris;
+SintensaDigital adalah sebuah aplikasi digital yang dibuat untuk membantu sekolah mengelola berbagai aktivitas administrasi secara terintegrasi.
 
+## 2. Teknologi yang digunakan
+
+Teknologi yang digunakan dalam projek ini meliputi:
+
+| Kategori | Teknologi |
+|---|---|
+| Backend | Laravel / PHP |
+| Database | MySQL |
+| Frontend | HTML, CSS, JavaScript |
+| Package Manager | Composer / NPM |
