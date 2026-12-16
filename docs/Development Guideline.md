@@ -1,5 +1,6 @@
 # DEVELOPMENT GUIDELINES
-**Project:** School Application Ecosystem  
+
+**Project:** Sintesa Digital
 **Version:** 1.0.0  
 **Status:** Active
 
@@ -23,16 +24,17 @@ Seluruh anggota tim wajib menggunakan pola penamaan yang konsisten. Gunakan baha
 
 ## 1.2. Database
 
-| Komponen | Format | Contoh |
-|---|---|---|
-| Table | `snake_case`, plural | `student_profiles` |
-| Column | `snake_case` | `created_at` |
-| Foreign Key | `{singular}_id` | `student_id` |
-| Pivot Table | Nama entitas terkait secara konsisten | `role_permissions` |
-| Index | Nama deskriptif | `users_email_index` |
-| Boolean Column | Awalan `is_`, `has_`, atau `can_` | `is_active` |
+| Komponen       | Format                                | Contoh              |
+| -------------- | ------------------------------------- | ------------------- |
+| Table          | `snake_case`, plural                  | `student_profiles`  |
+| Column         | `snake_case`                          | `created_at`        |
+| Foreign Key    | `{singular}_id`                       | `student_id`        |
+| Pivot Table    | Nama entitas terkait secara konsisten | `role_permissions`  |
+| Index          | Nama deskriptif                       | `users_email_index` |
+| Boolean Column | Awalan `is_`, `has_`, atau `can_`     | `is_active`         |
 
 Ketentuan:
+
 - Nama tabel menggunakan bentuk jamak.
 - Nama kolom menggunakan bentuk tunggal sesuai maknanya.
 - Foreign key harus mengikuti nama tabel atau entitas yang dirujuk.
@@ -41,18 +43,19 @@ Ketentuan:
 
 ## 1.3. PHP dan Laravel
 
-| Komponen | Format | Contoh |
-|---|---|---|
-| Class / Model | `PascalCase` | `StudentProfile` |
-| Controller | `PascalCase` | `StudentController` |
-| Method / Function | `camelCase` | `getStudentData()` |
-| Variable | `camelCase` | `$studentData` |
-| Constant | `UPPER_SNAKE_CASE` | `MAX_ATTEMPTS` |
-| Interface | `PascalCase` dengan akhiran `Interface` | `PaymentInterface` |
-| Trait | `PascalCase` | `HasActivityLog` |
-| Enum | `PascalCase` | `ExamStatus` |
+| Komponen          | Format                                  | Contoh              |
+| ----------------- | --------------------------------------- | ------------------- |
+| Class / Model     | `PascalCase`                            | `StudentProfile`    |
+| Controller        | `PascalCase`                            | `StudentController` |
+| Method / Function | `camelCase`                             | `getStudentData()`  |
+| Variable          | `camelCase`                             | `$studentData`      |
+| Constant          | `UPPER_SNAKE_CASE`                      | `MAX_ATTEMPTS`      |
+| Interface         | `PascalCase` dengan akhiran `Interface` | `PaymentInterface`  |
+| Trait             | `PascalCase`                            | `HasActivityLog`    |
+| Enum              | `PascalCase`                            | `ExamStatus`        |
 
 Ketentuan:
+
 - Nama model menggunakan bentuk singular dari nama tabel.
 - Nama controller menggunakan nama entitas dan akhiran `Controller`.
 - Method harus menggambarkan tindakan yang dilakukan.
@@ -60,17 +63,18 @@ Ketentuan:
 
 ## 1.4. Views dan Frontend
 
-| Komponen | Format | Contoh |
-|---|---|---|
-| Blade View | `snake_case` | `student_list.blade.php` |
-| Blade Component | `kebab-case` | `student-card.blade.php` |
-| JavaScript Variable | `camelCase` | `studentList` |
-| JavaScript Function | `camelCase` | `loadStudentData()` |
-| CSS Class | `kebab-case` | `.student-card` |
-| CSS Variable | `kebab-case` | `--primary-color` |
-| Image / Asset | `kebab-case` | `school-logo.png` |
+| Komponen            | Format       | Contoh                   |
+| ------------------- | ------------ | ------------------------ |
+| Blade View          | `snake_case` | `student_list.blade.php` |
+| Blade Component     | `kebab-case` | `student-card.blade.php` |
+| JavaScript Variable | `camelCase`  | `studentList`            |
+| JavaScript Function | `camelCase`  | `loadStudentData()`      |
+| CSS Class           | `kebab-case` | `.student-card`          |
+| CSS Variable        | `kebab-case` | `--primary-color`        |
+| Image / Asset       | `kebab-case` | `school-logo.png`        |
 
 Ketentuan:
+
 - Nama file harus menggambarkan halaman atau komponen.
 - Hindari nama seperti `new.blade.php`, `test2.js`, atau `final-style.css`.
 - Gunakan nama komponen yang konsisten jika komponen dipakai ulang.
@@ -98,16 +102,16 @@ folder umum.
 
 ### Tanggung Jawab dan Lokasi
 
-| Jenis File | Lokasi yang Dianjurkan | Tanggung Jawab |
-|---|---|---|
-| Controller | `app/Http/Controllers/<Module>/` | Mengatur alur HTTP; delegasikan proses bisnis |
-| Form Request | `app/Http/Requests/<Module>/` | Validasi dan otorisasi input |
-| Model | `app/Models/` atau subfolder domain bila diperlukan | Relasi dan akses data sesuai domain |
-| Service / Action | `app/Services/<Module>/` atau `app/Actions/<Module>/` | Satu proses bisnis yang dapat digunakan ulang |
-| Blade View | `resources/views/<module>/` | Tampilan yang dimiliki modul |
-| Route | `routes/web.php` dikelompokkan per modul; pecah ke `routes/modules/` bila mulai sulit dipelihara | Registrasi endpoint dan middleware |
-| Feature Test | `tests/Feature/<Module>/` | Perilaku dari sudut pandang aplikasi |
-| Unit Test | `tests/Unit/<Module>/` | Logika terisolasi |
+| Jenis File       | Lokasi yang Dianjurkan                                                                           | Tanggung Jawab                                |
+| ---------------- | ------------------------------------------------------------------------------------------------ | --------------------------------------------- |
+| Controller       | `app/Http/Controllers/<Module>/`                                                                 | Mengatur alur HTTP; delegasikan proses bisnis |
+| Form Request     | `app/Http/Requests/<Module>/`                                                                    | Validasi dan otorisasi input                  |
+| Model            | `app/Models/` atau subfolder domain bila diperlukan                                              | Relasi dan akses data sesuai domain           |
+| Service / Action | `app/Services/<Module>/` atau `app/Actions/<Module>/`                                            | Satu proses bisnis yang dapat digunakan ulang |
+| Blade View       | `resources/views/<module>/`                                                                      | Tampilan yang dimiliki modul                  |
+| Route            | `routes/web.php` dikelompokkan per modul; pecah ke `routes/modules/` bila mulai sulit dipelihara | Registrasi endpoint dan middleware            |
+| Feature Test     | `tests/Feature/<Module>/`                                                                        | Perilaku dari sudut pandang aplikasi          |
+| Unit Test        | `tests/Unit/<Module>/`                                                                           | Logika terisolasi                             |
 
 Ketentuan:
 
@@ -161,14 +165,14 @@ Gunakan satu file utama:
 
 Format penulisan mengikuti pendekatan Keep a Changelog dengan kategori berikut:
 
-| Kategori | Penggunaan |
-|---|---|
-| Added | Fitur atau kemampuan baru. |
-| Changed | Perubahan pada fitur yang sudah ada. |
-| Fixed | Perbaikan bug. |
-| Removed | Penghapusan fitur atau kode. |
+| Kategori   | Penggunaan                                                   |
+| ---------- | ------------------------------------------------------------ |
+| Added      | Fitur atau kemampuan baru.                                   |
+| Changed    | Perubahan pada fitur yang sudah ada.                         |
+| Fixed      | Perbaikan bug.                                               |
+| Removed    | Penghapusan fitur atau kode.                                 |
 | Deprecated | Fitur yang masih tersedia tetapi direncanakan untuk dihapus. |
-| Security | Perubahan terkait keamanan. |
+| Security   | Perubahan terkait keamanan.                                  |
 
 ## 2.2. Versioning
 
@@ -177,12 +181,14 @@ Gunakan format Semantic Versioning:
 `MAJOR.MINOR.PATCH`
 
 Contoh:
+
 - `1.0.0`: Rilis awal.
 - `1.1.0`: Penambahan fitur baru yang kompatibel.
 - `1.1.1`: Perbaikan bug tanpa perubahan fitur besar.
 - `2.0.0`: Perubahan besar yang tidak kompatibel dengan versi sebelumnya.
 
 Ketentuan:
+
 - MAJOR naik ketika terdapat perubahan besar yang menyebabkan ketidakcocokan.
 - MINOR naik ketika terdapat penambahan fitur yang tetap kompatibel.
 - PATCH naik ketika terdapat perbaikan bug atau perubahan kecil yang kompatibel.
@@ -197,15 +203,19 @@ Setiap versi menggunakan format berikut:
 ## [1.1.0] - YYYY-MM-DD
 
 ### Added
+
 - Menambahkan fitur pengelolaan paket soal.
 
 ### Changed
+
 - Mengubah tampilan filter jadwal ujian.
 
 ### Fixed
+
 - Memperbaiki kesalahan penyimpanan jawaban essay.
 
 ### Removed
+
 - Menghapus komponen yang sudah tidak digunakan.
 ```
 
@@ -246,25 +256,26 @@ chore(dependencies): update Laravel packages
 
 ## 3.2. Commit Types
 
-| Type | Penggunaan |
-|---|---|
-| `feat` | Menambahkan fitur baru. |
-| `fix` | Memperbaiki bug. |
-| `refactor` | Mengubah struktur kode tanpa mengubah perilaku utama. |
-| `style` | Perubahan format atau tampilan yang tidak mengubah logika. |
-| `docs` | Mengubah dokumentasi. |
-| `test` | Menambahkan atau memperbaiki pengujian. |
-| `chore` | Pemeliharaan proyek dan konfigurasi. |
-| `perf` | Meningkatkan performa aplikasi. |
-| `build` | Mengubah sistem build atau dependensi. |
-| `ci` | Mengubah konfigurasi CI/CD. |
-| `revert` | Membatalkan commit sebelumnya. |
+| Type       | Penggunaan                                                 |
+| ---------- | ---------------------------------------------------------- |
+| `feat`     | Menambahkan fitur baru.                                    |
+| `fix`      | Memperbaiki bug.                                           |
+| `refactor` | Mengubah struktur kode tanpa mengubah perilaku utama.      |
+| `style`    | Perubahan format atau tampilan yang tidak mengubah logika. |
+| `docs`     | Mengubah dokumentasi.                                      |
+| `test`     | Menambahkan atau memperbaiki pengujian.                    |
+| `chore`    | Pemeliharaan proyek dan konfigurasi.                       |
+| `perf`     | Meningkatkan performa aplikasi.                            |
+| `build`    | Mengubah sistem build atau dependensi.                     |
+| `ci`       | Mengubah konfigurasi CI/CD.                                |
+| `revert`   | Membatalkan commit sebelumnya.                             |
 
 ## 3.3. Scope
 
 Scope menunjukkan bagian proyek yang mengalami perubahan.
 
 Contoh:
+
 - `auth`
 - `student`
 - `teacher`
@@ -280,6 +291,7 @@ Gunakan scope yang spesifik. Jika perubahan mencakup beberapa modul, gunakan sco
 ## 3.4. Commit Description
 
 Ketentuan:
+
 1. Gunakan bahasa Inggris.
 2. Gunakan huruf kecil pada deskripsi.
 3. Awali deskripsi dengan kata kerja yang menggambarkan perubahan.

@@ -57,3 +57,10 @@ atau `pdo_mysql`.
 
 Versi dan daftar package mengikuti `composer.json` dan `package.json`; versi
 transitif yang terpasang dikunci di `composer.lock` dan `package-lock.json`.
+
+## Dokumentasi Proyek
+
+- [Inventaris fitur dan halaman](docs/inventaris-fitur-dan-halaman.md) — ringkasan
+  fitur aplikasi lama dan usulan kelompok halaman untuk perancangan antarmuka.
+- [Audit kebutuhan lintas modul](docs/audit_kesesuaian_database_lintas_modul.md)
+- [Audit kebutuhan Ujian Online](docs/audit_kesesuaian_database_ujian_online.md)
