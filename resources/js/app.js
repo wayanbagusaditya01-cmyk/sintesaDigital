@@ -15,6 +15,18 @@ document.addEventListener('click', (event) => {
 
     if (target.closest('[data-reload]')) window.location.reload();
 
+    const passwordToggle = target.closest('[data-password-toggle]');
+    if (passwordToggle) {
+        const passwordInput = document.getElementById(passwordToggle.getAttribute('aria-controls'));
+        if (passwordInput instanceof HTMLInputElement) {
+            const isVisible = passwordInput.type === 'text';
+            passwordInput.type = isVisible ? 'password' : 'text';
+            passwordToggle.classList.toggle('is-visible', !isVisible);
+            passwordToggle.setAttribute('aria-pressed', String(!isVisible));
+            passwordToggle.setAttribute('aria-label', isVisible ? 'Tampilkan kata sandi' : 'Sembunyikan kata sandi');
+        }
+    }
+
     if (target.closest('[data-sidebar-toggle]')) {
         const button = target.closest('[data-sidebar-toggle]');
         const isOpen = document.body.classList.toggle('sidebar-open');

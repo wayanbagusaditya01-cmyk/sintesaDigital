@@ -4,5 +4,5 @@
     <span class="error-symbol" aria-hidden="true">!</span>
     <h2>{{ $title }}</h2>
     <p>{{ $description }}</p>
-    <x-ui.button data-reload>{{ __('Coba lagi') }}</x-ui.button>
+    <x-ui.button data-reload>Coba lagi</x-ui.button>
 </section>

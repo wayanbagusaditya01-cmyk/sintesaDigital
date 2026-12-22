@@ -1,1 +1,1 @@
-<x-error-page code="403" title="Akses tidak diizinkan" message="Akun Anda tidak memiliki izin untuk membuka halaman ini." />
+<x-error-page code="403" title="Akses ditolak" message="Akun Anda tidak memiliki izin untuk membuka halaman ini." />

@@ -74,8 +74,8 @@ class DashboardController
         return view('dashboard', [
             'stats' => [
                 ['label' => 'Pengguna aktif', 'value' => $users, 'note' => $users === null ? 'Data belum tersedia' : 'Akun yang dapat digunakan'],
-                ['label' => 'Modul aktif', 'value' => $moduleConfigurationAvailable ? $modules->count() : null, 'note' => $moduleConfigurationAvailable ? 'Sesuai konfigurasi sekolah' : 'Konfigurasi belum tersedia'],
-                ['label' => 'Tugas tertunda', 'value' => $pendingTasks, 'note' => $pendingTasks === null ? 'Sumber antrean belum tersedia' : 'Antrean lintas modul'],
+                ['label' => 'Modul aktif', 'value' => $moduleConfigurationAvailable ? $modules->count() : null, 'note' => $moduleConfigurationAvailable ? 'Sesuai pengaturan sekolah' : 'Konfigurasi belum tersedia'],
+                ['label' => 'Tugas tertunda', 'value' => $pendingTasks, 'note' => $pendingTasks === null ? 'Data antrean belum tersedia' : 'Antrean lintas modul'],
                 ['label' => 'Aktivitas hari ini', 'value' => $todayActivities, 'note' => $todayActivities === null ? 'Log aktivitas belum tersedia' : 'Catatan pada log aktivitas'],
             ],
             'tasks' => $this->taskQueues(),

@@ -1,1 +1,1 @@
-<x-error-page code="419" title="Sesi telah berakhir" message="Sesi formulir sudah tidak berlaku. Kembali ke beranda dan coba lagi." />
+<x-error-page code="419" title="Sesi berakhir" message="Sesi formulir ini telah berakhir. Kembali ke beranda dan coba lagi." />

@@ -1,3 +1,3 @@
-@props(['status' => 'diproses'])
+@props(['status' => 'pending'])
 
 <span {{ $attributes->class(['status-badge', 'status-'.\Illuminate\Support\Str::slug($status)]) }}>{{ $slot->isEmpty() ? $status : $slot }}</span>

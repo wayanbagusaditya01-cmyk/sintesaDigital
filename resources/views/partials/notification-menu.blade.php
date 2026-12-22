@@ -10,7 +10,7 @@
         @forelse (($notifications ?? collect()) as $notification)
             <x-ui.notification-item :notification="$notification" />
         @empty
-            <div class="popover-empty">Belum ada notifikasi untuk akun ini.</div>
+            <div class="popover-empty">Tidak ada notifikasi untuk akun ini.</div>
         @endforelse
     </section>
 </details>

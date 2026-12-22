@@ -36,7 +36,7 @@
             @if (count($tasks))
                 <ul class="task-list">
                     @foreach ($tasks as $task)
-                        <li><span><strong>{{ $task['module'] }}</strong><small>Memerlukan pemeriksaan</small></span><x-ui.status-badge status="menunggu">{{ number_format($task['count'], 0, ',', '.') }} item</x-ui.status-badge></li>
+                        <li><span><strong>{{ $task['module'] }}</strong><small>Memerlukan pemeriksaan</small></span><x-ui.status-badge status="waiting">{{ number_format($task['count'], 0, ',', '.') }} item</x-ui.status-badge></li>
                     @endforeach
                 </ul>
             @else
@@ -62,19 +62,19 @@
     <div class="dashboard-grid dashboard-grid-bottom">
         <section class="panel" id="modules">
             <div class="section-heading">
-                <div><h2>Modul aktif</h2><p>Modul yang diaktifkan dalam konfigurasi sekolah.</p></div>
+                <div><h2>Modul aktif</h2><p>Modul yang diaktifkan dalam pengaturan sekolah.</p></div>
                 <span class="section-count">{{ $modules->count() }}</span>
             </div>
             @if ($modules->isNotEmpty())
                 <ul class="module-list">
                     @foreach ($modules as $module)
-                        <li><span class="module-mark" aria-hidden="true">{{ mb_strtoupper(mb_substr($module->name, 0, 1)) }}</span><span><strong>{{ $module->name }}</strong><small>{{ $module->description ?: 'Modul aktif sekolah' }}</small></span><x-ui.status-badge status="aktif" /></li>
+                        <li><span class="module-mark" aria-hidden="true">{{ mb_strtoupper(mb_substr($module->name, 0, 1)) }}</span><span><strong>{{ $module->name }}</strong><small>{{ $module->description ?: 'Modul aktif sekolah' }}</small></span><x-ui.status-badge status="aktif">Aktif</x-ui.status-badge></li>
                     @endforeach
                 </ul>
             @else
                 <x-ui.empty-state
                     :title="$moduleConfigurationAvailable ? 'Belum ada modul aktif' : 'Konfigurasi modul belum tersedia'"
-                    description="Aktivasi modul akan ditampilkan di sini."
+                    description="Modul aktif akan ditampilkan di sini."
                 />
             @endif
         </section>
@@ -85,7 +85,7 @@
             </div>
             @forelse ($announcements as $announcement)
                 <article class="announcement-item">
-                    <div class="announcement-date">{{ \Illuminate\Support\Carbon::parse($announcement->published_at)->translatedFormat('d M Y') }}</div>
+                    <div class="announcement-date">{{ \Illuminate\Support\Carbon::parse($announcement->published_at)->format(config('app.date_format', 'd/m/Y')) }}</div>
                     <h3>{{ $announcement->title }}</h3>
                     <p>{{ \Illuminate\Support\Str::limit(strip_tags($announcement->content), 180) }}</p>
                 </article>
