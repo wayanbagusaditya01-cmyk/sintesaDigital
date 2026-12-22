@@ -191,7 +191,7 @@ otorisasi, atau proses bisnis.
 | Nama Partial                 | Tanggung Jawab                                                                                         | Digunakan Pada                        |
 | ---------------------------- | ------------------------------------------------------------------------------------------------------ | ------------------------------------- |
 | `partials.app-header`        | Header aplikasi setelah login: identitas aplikasi, pencarian bila tersedia, notifikasi, dan menu akun. | Layout aplikasi                       |
-| `partials.app-sidebar`       | Navigasi modul dan halaman yang telah disaring sesuai peran/izin pengguna.                             | Layout aplikasi                       |
+|                              | Navigasi modul dan halaman yang telah disaring sesuai peran/izin pengguna.                             | Layout aplikasi                       |
 | `partials.public-header`     | Navigasi untuk halaman publik dan informasi SPMB.                                                      | Layout publik                         |
 | `partials.public-footer`     | Informasi kontak, tautan kebijakan, dan informasi umum yang disetujui untuk publik.                    | Layout publik                         |
 | `partials.breadcrumbs`       | Menunjukkan posisi halaman dalam hierarki navigasi.                                                    | Halaman modul                         |
