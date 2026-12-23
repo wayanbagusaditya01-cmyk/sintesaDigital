@@ -3,8 +3,9 @@
 return [
     'domains' => [
         'core' => [
-            'name' => 'Core',
-            'description' => 'Identitas sekolah, akun pengguna, data induk, pengaturan, dan layanan bersama.',
+            'name' => 'Data dasar',
+            'icon' => 'sliders',
+            'description' => 'Data operasional yang menjadi dasar layanan sekolah.',
             'tables' => [
                 'school_profile' => 'Identitas sekolah',
                 'school_settings' => 'Pengaturan sekolah',
@@ -42,6 +43,7 @@ return [
         ],
         'admissions' => [
             'name' => 'SPMB',
+            'icon' => 'clipboard',
             'description' => 'Penerimaan siswa baru, verifikasi pendaftaran, daftar ulang, dan pembayaran.',
             'tables' => [
                 'admission_cycles' => 'Siklus penerimaan',
@@ -61,6 +63,7 @@ return [
         ],
         'student-affairs' => [
             'name' => 'Kesiswaan',
+            'icon' => 'users',
             'description' => 'Presensi, izin, pembinaan, konseling, ekstrakurikuler, tugas, dan pengumuman.',
             'tables' => [
                 'student_attendance_records' => 'Presensi harian siswa',
@@ -81,6 +84,7 @@ return [
         ],
         'internships' => [
             'name' => 'PKL',
+            'icon' => 'briefcase',
             'description' => 'Periode dan tempat praktik, penempatan, pembimbing, presensi, jurnal, dan nilai.',
             'tables' => [
                 'pkl_periods' => 'Periode PKL',
@@ -96,6 +100,7 @@ return [
         ],
         'academics' => [
             'name' => 'Akademik',
+            'icon' => 'book',
             'description' => 'Jadwal pembelajaran, presensi kelas, jurnal mengajar, dan piket guru.',
             'tables' => [
                 'academic_schedules' => 'Jadwal pembelajaran',
@@ -108,6 +113,7 @@ return [
         ],
         'exams' => [
             'name' => 'Ujian',
+            'icon' => 'pencil',
             'description' => 'Bank soal, jadwal, peserta, ruang ujian, pemantauan, dan penilaian.',
             'tables' => [
                 'question_packages' => 'Paket bank soal',
@@ -133,6 +139,7 @@ return [
         ],
         'system' => [
             'name' => 'Sistem',
+            'icon' => 'cpu',
             'description' => 'Tabel runtime dan antrean internal. Data di sini hanya dapat dilihat.',
             'tables' => [
                 'sessions' => 'Sesi aplikasi',
@@ -146,17 +153,87 @@ return [
     ],
     'table_groups' => [
         'core' => [
-            'Pengaturan sekolah' => ['school_profile', 'school_settings', 'modules', 'school_modules'],
-            'Warga sekolah & akses' => ['people', 'users', 'roles', 'permissions', 'user_roles', 'role_permissions', 'student_profiles', 'teacher_profiles', 'staff_profiles', 'admin_profiles', 'guardians', 'student_guardians', 'user_preferences'],
-            'Data induk akademik' => ['academic_years', 'semesters', 'grade_levels', 'departments', 'classes', 'student_enrollments', 'subjects', 'homeroom_assignments', 'teaching_assignments', 'staff_assignments', 'rooms'],
-            'Layanan bersama & riwayat' => ['notifications', 'file_assets', 'activity_logs', 'school_calendar_events'],
+            'Tahun ajaran' => ['academic_years', 'semesters'],
+            'Struktur akademik' => ['grade_levels', 'departments', 'classes', 'student_enrollments', 'subjects'],
+            'Warga sekolah' => ['people', 'student_profiles', 'teacher_profiles', 'staff_profiles', 'admin_profiles', 'guardians', 'student_guardians'],
+            'Penugasan' => ['homeroom_assignments', 'teaching_assignments', 'staff_assignments'],
+            'Ruang dan kalender' => ['rooms', 'school_calendar_events'],
+            'Layanan bersama' => ['notifications', 'file_assets', 'activity_logs'],
+        ],
+        'admissions' => [
+            'Perencanaan penerimaan' => ['admission_cycles', 'admission_periods', 'admission_paths', 'admission_programs', 'admission_committee_members'],
+            'Pendaftaran siswa' => ['admission_applicants', 'admission_applications', 'admission_application_guardians', 'admission_application_documents', 'admission_verifications'],
+            'Pembayaran dan daftar ulang' => ['admission_fee_summaries', 'admission_payments', 'admission_payment_items'],
+        ],
+        'student-affairs' => [
+            'Kehadiran dan izin' => ['student_attendance_records', 'student_leave_requests'],
+            'Pembinaan dan konseling' => ['violation_types', 'student_violations', 'counseling_sessions'],
+            'Kegiatan siswa' => ['extracurricular_activities', 'extracurricular_memberships', 'student_achievements'],
+            'Tugas dan informasi' => ['duty_reports', 'student_assignments', 'student_assignment_submissions', 'announcements', 'announcement_role_targets', 'announcement_reads'],
+        ],
+        'internships' => [
+            'Periode dan lokasi' => ['pkl_periods', 'pkl_places', 'pkl_place_holidays'],
+            'Penempatan dan pembimbing' => ['pkl_mentors', 'pkl_placements'],
+            'Kegiatan dan penilaian' => ['pkl_attendance_records', 'pkl_journal_entries', 'pkl_journal_reviews', 'pkl_grades'],
+        ],
+        'academics' => [
+            'Jadwal pembelajaran' => ['academic_schedules'],
+            'Presensi dan jurnal' => ['academic_teacher_attendance_records', 'academic_student_attendance_records', 'academic_teaching_journals'],
+            'Piket guru' => ['academic_duty_rosters', 'academic_duty_replacements'],
+        ],
+        'exams' => [
+            'Bank soal' => ['question_packages', 'questions', 'answer_options'],
+            'Persiapan ujian' => ['exam_schedules', 'exam_classes', 'exam_question_items', 'exam_room_sessions', 'exam_room_students', 'exam_cards', 'makeup_exam_candidates', 'exam_proctors'],
+            'Pelaksanaan dan hasil' => ['exam_attempts', 'exam_attempt_questions', 'exam_attempt_options', 'exam_answers', 'exam_marked_questions', 'teacher_room_monitoring_permissions', 'exam_violations', 'exam_access_requests'],
+        ],
+        'system' => [
+            'Sesi aplikasi' => ['sessions'],
+            'Cache aplikasi' => ['cache', 'cache_locks'],
+            'Antrean pekerjaan' => ['jobs', 'job_batches', 'failed_jobs'],
+        ],
+    ],
+    'table_group_descriptions' => [
+        'core' => [
+            'Tahun ajaran' => 'Periode pembelajaran yang digunakan sekolah.',
+            'Struktur akademik' => 'Tingkat, program, rombongan belajar, dan mata pelajaran.',
+            'Warga sekolah' => 'Data dasar warga sekolah dan hubungan dengan wali.',
+            'Penugasan' => 'Tanggung jawab wali kelas, mengajar, dan staf.',
+            'Ruang dan kalender' => 'Fasilitas dan tanggal penting sekolah.',
+            'Layanan bersama' => 'Notifikasi, berkas, dan catatan aktivitas aplikasi.',
+        ],
+        'admissions' => [
+            'Perencanaan penerimaan' => 'Siklus, periode, jalur, program, kuota, dan panitia.',
+            'Pendaftaran siswa' => 'Data calon siswa, berkas, verifikasi, dan wali pendaftar.',
+            'Pembayaran dan daftar ulang' => 'Ringkasan biaya serta transaksi pembayaran.',
+        ],
+        'student-affairs' => [
+            'Kehadiran dan izin' => 'Pencatatan kehadiran dan permohonan izin siswa.',
+            'Pembinaan dan konseling' => 'Catatan pelanggaran dan layanan pendampingan siswa.',
+            'Kegiatan siswa' => 'Kegiatan ekstrakurikuler dan pencapaian siswa.',
+            'Tugas dan informasi' => 'Tugas, laporan piket, dan penyampaian informasi.',
+        ],
+        'internships' => [
+            'Periode dan lokasi' => 'Periode praktik, tempat, dan hari libur.',
+            'Penempatan dan pembimbing' => 'Penempatan siswa serta data pembimbing.',
+            'Kegiatan dan penilaian' => 'Presensi, jurnal kegiatan, tinjauan, dan nilai.',
+        ],
+        'academics' => [
+            'Jadwal pembelajaran' => 'Jadwal kegiatan pembelajaran sekolah.',
+            'Presensi dan jurnal' => 'Presensi guru dan siswa serta jurnal mengajar.',
+            'Piket guru' => 'Jadwal piket dan penugasan guru pengganti.',
+        ],
+        'exams' => [
+            'Bank soal' => 'Paket soal, pertanyaan, dan pilihan jawaban.',
+            'Persiapan ujian' => 'Jadwal, peserta, ruang, kartu, dan pengawas ujian.',
+            'Pelaksanaan dan hasil' => 'Pengerjaan, jawaban, pemantauan, dan tindak lanjut ujian.',
+        ],
+        'system' => [
+            'Sesi aplikasi' => 'Sesi pengguna yang tersimpan untuk menjaga status akses.',
+            'Cache aplikasi' => 'Cache yang digunakan untuk mempercepat aplikasi.',
+            'Antrean pekerjaan' => 'Pekerjaan latar belakang dan riwayat kegagalan.',
         ],
     ],
     'editable_tables' => [
-        'school_profile',
-        'school_settings',
-        'modules',
-        'school_modules',
         'people',
         'roles',
         'permissions',

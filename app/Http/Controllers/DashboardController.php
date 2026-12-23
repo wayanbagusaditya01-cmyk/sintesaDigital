@@ -35,7 +35,7 @@ class DashboardController
                 ->map(fn (object $activity): array => [
                     'activity' => $activity->action,
                     'actor' => $activity->actor_name ?? 'Pengguna tidak diketahui',
-                    'module' => $activity->module_key ?? 'Core',
+                    'module' => config("modules.domains.{$activity->module_key}.name", $activity->module_key ? $activity->module_key : 'Data dasar'),
                     'time' => Carbon::parse($activity->occurred_at)->diffForHumans(),
                 ])
                 ->all()
@@ -105,7 +105,8 @@ class DashboardController
             ->join('school_modules', 'school_modules.module_id', '=', 'modules.id')
             ->where('school_modules.is_enabled', true)
             ->orderBy('modules.name')
-            ->get(['modules.module_key', 'modules.name', 'modules.description']);
+            ->get(['modules.module_key', 'modules.name', 'modules.description'])
+            ->map(fn (object $module): object => $this->presentModule($module));
     }
 
     private function moduleRecords()
@@ -118,7 +119,20 @@ class DashboardController
             ->leftJoin('school_modules', 'school_modules.module_id', '=', 'modules.id')
             ->where('school_modules.is_enabled', true)
             ->orderBy('modules.name')
-            ->get(['modules.module_key', 'modules.name', 'modules.description']);
+            ->get(['modules.module_key', 'modules.name', 'modules.description'])
+            ->map(fn (object $module): object => $this->presentModule($module));
+    }
+
+    private function presentModule(object $module): object
+    {
+        $definition = config("modules.domains.{$module->module_key}");
+        if (is_array($definition)) {
+            $module->name = $definition['name'];
+            $module->description = $definition['description'];
+            $module->icon = $definition['icon'] ?? 'grid';
+        }
+
+        return $module;
     }
 
     private function pendingTasks(): ?int

@@ -68,7 +68,7 @@
             @if ($modules->isNotEmpty())
                 <ul class="module-list">
                     @foreach ($modules as $module)
-                        <li><span class="module-mark" aria-hidden="true">{{ mb_strtoupper(mb_substr($module->name, 0, 1)) }}</span><span><strong>{{ $module->name }}</strong><small>{{ $module->description ?: 'Modul aktif sekolah' }}</small></span><x-ui.status-badge status="aktif">Aktif</x-ui.status-badge></li>
+                        <li><x-ui.module-icon :name="$module->icon ?? 'grid'" class="module-mark" /><span><strong>{{ $module->name }}</strong><small>{{ $module->description ?: 'Modul aktif sekolah' }}</small></span><x-ui.status-badge status="aktif">Aktif</x-ui.status-badge></li>
                     @endforeach
                 </ul>
             @else

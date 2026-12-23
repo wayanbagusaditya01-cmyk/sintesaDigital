@@ -8,13 +8,13 @@
         'description' => 'Rincian data dari modul '.$module['name'].'.',
         'breadcrumbs' => [
             ['label' => 'Beranda', 'url' => route('home')],
-            ['label' => 'Modul sekolah', 'url' => route('modules.index')],
-            ['label' => $module['name'], 'url' => route('modules.show', $moduleKey)],
-            ['label' => $resource['label'], 'url' => route('modules.records.index', [$moduleKey, $resource['table']])],
+            ['label' => 'Ruang kerja', 'url' => route('modules.index')],
+            ['label' => $module['name'], 'url' => $workspaceUrl],
+            ['label' => $resource['label'], 'url' => $resourceIndexUrl],
             ['label' => 'Rincian'],
         ],
         'actions' => $editable
-            ? new \Illuminate\Support\HtmlString('<a class="button" href="'.route('modules.records.edit', [$moduleKey, $resource['table'], $recordKey]).'">Ubah data</a>')
+            ? new \Illuminate\Support\HtmlString('<a class="button" href="'.$editUrl.'">Ubah data</a>')
             : null,
     ])
 
@@ -43,7 +43,7 @@
             @endforeach
         </dl>
         <div class="record-detail-footer">
-            <x-ui.button :href="route('modules.records.index', [$moduleKey, $resource['table']])" variant="secondary">Kembali ke daftar data</x-ui.button>
+            <x-ui.button :href="$resourceIndexUrl" variant="secondary">Kembali ke daftar data</x-ui.button>
         </div>
     </section>
 @endsection

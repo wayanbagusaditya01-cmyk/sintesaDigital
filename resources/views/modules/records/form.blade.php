@@ -8,9 +8,9 @@
         'description' => 'Formulir data untuk '.$module['name'].'.',
         'breadcrumbs' => [
             ['label' => 'Beranda', 'url' => route('home')],
-            ['label' => 'Modul sekolah', 'url' => route('modules.index')],
-            ['label' => $module['name'], 'url' => route('modules.show', $moduleKey)],
-            ['label' => $resource['label'], 'url' => route('modules.records.index', [$moduleKey, $resource['table']])],
+            ['label' => 'Ruang kerja', 'url' => route('modules.index')],
+            ['label' => $module['name'], 'url' => $workspaceUrl],
+            ['label' => $resource['label'], 'url' => $resourceIndexUrl],
             ['label' => $record ? 'Ubah' : 'Tambah'],
         ],
     ])
@@ -19,7 +19,7 @@
         @if ($errors->has('record'))
             <x-ui.alert type="error" title="Data tidak dapat disimpan">{{ $errors->first('record') }}</x-ui.alert>
         @endif
-        <form method="post" action="{{ $record ? route('modules.records.update', [$moduleKey, $resource['table'], $recordKey]) : route('modules.records.store', [$moduleKey, $resource['table']]) }}" class="module-form">
+        <form method="post" action="{{ $formAction }}" class="module-form">
             @csrf
             @if ($record) @method('PUT') @endif
             @foreach ($fields as $field)
@@ -65,7 +65,7 @@
             @endforeach
 
             <div class="module-form-actions">
-                <x-ui.button :href="route('modules.records.index', [$moduleKey, $resource['table']])" variant="secondary">Batal</x-ui.button>
+                <x-ui.button :href="$resourceIndexUrl" variant="secondary">Batal</x-ui.button>
                 <x-ui.button type="submit">{{ $record ? 'Simpan perubahan' : 'Simpan data' }}</x-ui.button>
             </div>
         </form>

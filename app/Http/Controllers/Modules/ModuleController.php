@@ -120,25 +120,41 @@ class ModuleController
 
     public function index(): View
     {
+        abort_unless(Schema::hasTable('modules') && Schema::hasTable('school_modules'), 503, 'Status modul belum tersedia.');
+
+        $activeModuleKeys = DB::table('modules')
+            ->join('school_modules', 'school_modules.module_id', '=', 'modules.id')
+            ->where('school_modules.is_enabled', true)
+            ->pluck('modules.module_key')
+            ->all();
+
         $modules = collect(config('modules.domains'))
+            ->except('system')
+            ->only($activeModuleKeys)
             ->map(fn (array $module, string $key): array => [
                 'key' => $key,
                 'name' => $module['name'],
                 'description' => $module['description'],
-                'table_count' => count($module['tables']),
-                'available_count' => collect(array_keys($module['tables']))
-                    ->filter(fn (string $table): bool => Schema::hasTable($table))
-                    ->count(),
+                'icon' => $module['icon'] ?? 'grid',
             ])
             ->values();
 
         return view('modules.index', compact('modules'));
     }
 
-    public function show(string $module): View
+    public function show(Request $request, string $module): View
     {
         $definition = $this->moduleDefinition($module);
-        $tables = collect($definition['tables'])
+        $groupDefinitions = config("modules.table_groups.{$module}", [
+            $definition['name'] => array_keys($definition['tables']),
+        ]);
+        $tableDefinitions = $definition['tables'];
+        if ($module === 'core') {
+            $workspaceTableKeys = collect($groupDefinitions)->flatten()->unique()->all();
+            $tableDefinitions = collect($definition['tables'])->only($workspaceTableKeys)->all();
+        }
+
+        $tables = collect($tableDefinitions)
             ->map(fn (string $label, string $table): array => [
                 'key' => $table,
                 'label' => $label,
@@ -148,12 +164,11 @@ class ModuleController
             ])
             ->values();
         $tableIndex = $tables->keyBy('key');
-        $groupDefinitions = config("modules.table_groups.{$module}", [
-            $definition['name'] => array_keys($definition['tables']),
-        ]);
         $tableGroups = collect($groupDefinitions)
             ->map(fn (array $tableKeys, string $name): array => [
                 'name' => $name,
+                'slug' => Str::slug($name),
+                'description' => config("modules.table_group_descriptions.{$module}.{$name}"),
                 'tables' => collect($tableKeys)
                     ->map(fn (string $table): ?array => $tableIndex->get($table))
                     ->filter()
@@ -161,17 +176,50 @@ class ModuleController
             ])
             ->filter(fn (array $group): bool => $group['tables']->isNotEmpty())
             ->values();
+        $activeGroupSlug = $this->workspaceGroup($module, null, $request->query('group'));
+
+        if ($module === 'core') {
+            $periodSettings = DB::table('school_settings')
+                ->whereIn('setting_key', ['academic_year_id', 'semester_id'])
+                ->get(['setting_key', 'setting_value'])
+                ->mapWithKeys(fn (object $setting): array => [
+                    $setting->setting_key => json_decode($setting->setting_value, true),
+                ]);
+
+            return view('modules.core', [
+                'moduleKey' => $module,
+                'module' => $definition,
+                'tableGroups' => $tableGroups,
+                'activeGroupSlug' => $activeGroupSlug,
+                'activeGroup' => $tableGroups->firstWhere('slug', $activeGroupSlug),
+                'academicYears' => DB::table('academic_years')->orderByDesc('starts_on')->get(['id', 'name']),
+                'semesters' => DB::table('semesters')
+                    ->join('academic_years', 'academic_years.id', '=', 'semesters.academic_year_id')
+                    ->orderByDesc('semesters.starts_on')
+                    ->get([
+                        'semesters.id',
+                        'semesters.name',
+                        'semesters.academic_year_id',
+                        'academic_years.name as academic_year_name',
+                    ]),
+                'activeAcademicYearId' => $periodSettings->get('academic_year_id'),
+                'activeSemesterId' => $periodSettings->get('semester_id'),
+            ]);
+        }
 
         return view('modules.show', [
             'moduleKey' => $module,
             'module' => $definition,
             'tableGroups' => $tableGroups,
+            'activeGroupSlug' => $activeGroupSlug,
+            'activeGroup' => $tableGroups->firstWhere('slug', $activeGroupSlug),
         ]);
     }
 
     public function records(Request $request, string $module, string $table): View
     {
         $resource = $this->resourceDefinition($module, $table);
+        $workspaceGroup = $this->workspaceGroup($module, $table, $request->query('group'));
         $columns = $this->displayColumns($table);
         $primaryKey = $this->primaryKey($table);
         $searchColumns = collect($columns)
@@ -199,13 +247,18 @@ class ModuleController
             'primaryKey' => $primaryKey,
             'records' => $records,
             'search' => $search,
+            'workspaceGroup' => $workspaceGroup,
+            'workspaceUrl' => $this->workspaceUrl($module, $workspaceGroup),
+            'resourceIndexUrl' => $this->resourceUrl('modules.records.index', $module, $table, $workspaceGroup),
+            'createUrl' => $this->resourceUrl('modules.records.create', $module, $table, $workspaceGroup),
         ]);
     }
 
-    public function create(string $module, string $table): View
+    public function create(Request $request, string $module, string $table): View
     {
         $resource = $this->resourceDefinition($module, $table);
         $this->ensureEditable($table);
+        $workspaceGroup = $this->workspaceGroup($module, $table, $request->query('group'));
 
         return view('modules.records.form', [
             'moduleKey' => $module,
@@ -214,6 +267,10 @@ class ModuleController
             'fields' => $this->formFields($table),
             'record' => null,
             'recordKey' => null,
+            'workspaceGroup' => $workspaceGroup,
+            'workspaceUrl' => $this->workspaceUrl($module, $workspaceGroup),
+            'resourceIndexUrl' => $this->resourceUrl('modules.records.index', $module, $table, $workspaceGroup),
+            'formAction' => $this->resourceUrl('modules.records.store', $module, $table, $workspaceGroup),
         ]);
     }
 
@@ -221,6 +278,7 @@ class ModuleController
     {
         $resource = $this->resourceDefinition($module, $table);
         $this->ensureEditable($table);
+        $workspaceGroup = $this->workspaceGroup($module, $table, $request->query('group'));
         $values = $this->validatedValues($request, $table);
 
         if ($table === 'school_profile' && DB::table($table)->exists()) {
@@ -240,13 +298,14 @@ class ModuleController
         }
 
         return redirect()
-            ->route('modules.records.index', [$module, $table])
+            ->to($this->resourceUrl('modules.records.index', $module, $table, $workspaceGroup))
             ->with('success', $resource['label'].' berhasil ditambahkan.');
     }
 
-    public function record(string $module, string $table, string $record): View
+    public function record(Request $request, string $module, string $table, string $record): View
     {
         $resource = $this->resourceDefinition($module, $table);
+        $workspaceGroup = $this->workspaceGroup($module, $table, $request->query('group'));
         $data = $this->findRecord($table, $record);
 
         return view('modules.records.show', [
@@ -257,13 +316,18 @@ class ModuleController
             'record' => $data,
             'recordKey' => $record,
             'editable' => $this->isEditable($table),
+            'workspaceGroup' => $workspaceGroup,
+            'workspaceUrl' => $this->workspaceUrl($module, $workspaceGroup),
+            'resourceIndexUrl' => $this->resourceUrl('modules.records.index', $module, $table, $workspaceGroup),
+            'editUrl' => $this->resourceUrl('modules.records.edit', $module, $table, $workspaceGroup, $record),
         ]);
     }
 
-    public function edit(string $module, string $table, string $record): View
+    public function edit(Request $request, string $module, string $table, string $record): View
     {
         $resource = $this->resourceDefinition($module, $table);
         $this->ensureEditable($table);
+        $workspaceGroup = $this->workspaceGroup($module, $table, $request->query('group'));
         $data = $this->findRecord($table, $record);
 
         return view('modules.records.form', [
@@ -273,6 +337,10 @@ class ModuleController
             'fields' => $this->formFields($table, $data),
             'record' => $data,
             'recordKey' => $record,
+            'workspaceGroup' => $workspaceGroup,
+            'workspaceUrl' => $this->workspaceUrl($module, $workspaceGroup),
+            'resourceIndexUrl' => $this->resourceUrl('modules.records.index', $module, $table, $workspaceGroup),
+            'formAction' => $this->resourceUrl('modules.records.update', $module, $table, $workspaceGroup, $record),
         ]);
     }
 
@@ -281,6 +349,7 @@ class ModuleController
         $resource = $this->resourceDefinition($module, $table);
         $this->ensureEditable($table);
         $this->findRecord($table, $record);
+        $workspaceGroup = $this->workspaceGroup($module, $table, $request->query('group'));
         $values = $this->validatedValues($request, $table, $record);
 
         try {
@@ -294,14 +363,76 @@ class ModuleController
         }
 
         return redirect()
-            ->route('modules.records.show', [$module, $table, $record])
+            ->to($this->resourceUrl('modules.records.show', $module, $table, $workspaceGroup, $record))
             ->with('success', $resource['label'].' berhasil diperbarui.');
+    }
+
+    private function workspaceGroup(string $module, ?string $table = null, mixed $requestedGroup = null): ?string
+    {
+        $groups = config("modules.table_groups.{$module}", []);
+        if ($groups === []) {
+            return null;
+        }
+
+        $groupSlugs = collect($groups)->keys()->map(fn (string $name): string => Str::slug($name));
+
+        if (is_string($requestedGroup) && $groupSlugs->contains($requestedGroup)) {
+            return $requestedGroup;
+        }
+
+        if ($table !== null) {
+            foreach ($groups as $name => $tables) {
+                if (in_array($table, $tables, true)) {
+                    return Str::slug($name);
+                }
+            }
+        }
+
+        return $groupSlugs->first();
+    }
+
+    private function workspaceUrl(string $module, ?string $group): string
+    {
+        $url = route('modules.show', $module);
+
+        return $group
+            ? $url.'?'.http_build_query(['group' => $group])
+            : $url;
+    }
+
+    private function resourceUrl(
+        string $routeName,
+        string $module,
+        string $table,
+        ?string $group,
+        ?string $record = null,
+    ): string {
+        $parameters = [$module, $table];
+        if ($record !== null) {
+            $parameters[] = $record;
+        }
+
+        $url = route($routeName, $parameters);
+
+        return $group
+            ? $url.'?'.http_build_query(['group' => $group])
+            : $url;
     }
 
     private function moduleDefinition(string $module): array
     {
         $definition = config("modules.domains.{$module}");
         abort_unless(is_array($definition), 404);
+
+        if ($module !== 'system') {
+            abort_unless(Schema::hasTable('modules') && Schema::hasTable('school_modules'), 503, 'Status modul belum tersedia.');
+            $isEnabled = DB::table('modules')
+                ->join('school_modules', 'school_modules.module_id', '=', 'modules.id')
+                ->where('modules.module_key', $module)
+                ->where('school_modules.is_enabled', true)
+                ->exists();
+            abort_unless($isEnabled, 403, 'Modul ini sedang nonaktif.');
+        }
 
         return $definition;
     }

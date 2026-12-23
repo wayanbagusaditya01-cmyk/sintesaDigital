@@ -8,53 +8,65 @@
         'description' => $module['description'],
         'breadcrumbs' => [
             ['label' => 'Beranda', 'url' => route('home')],
-            ['label' => 'Modul sekolah', 'url' => route('modules.index')],
+            ['label' => 'Ruang kerja', 'url' => route('modules.index')],
             ['label' => $module['name']],
         ],
     ])
 
-    <section class="panel module-resource-panel">
-        <div class="section-heading">
-            <div>
-                <h2>Data dalam modul</h2>
-                <p>Data dikelompokkan berdasarkan fungsi agar lebih mudah ditemukan.</p>
+    <nav class="workspace-tabs" aria-label="Kelompok {{ mb_strtolower($module['name']) }}">
+        @foreach ($tableGroups as $group)
+            <a
+                href="{{ route('modules.show', $moduleKey).'?group='.urlencode($group['slug']) }}"
+                @if ($group['slug'] === $activeGroupSlug) aria-current="page" @endif
+            >
+                {{ $group['name'] }}
+            </a>
+        @endforeach
+    </nav>
+
+    @if ($activeGroup)
+        <section class="panel core-group">
+            <div class="section-heading">
+                <div>
+                    <h2>{{ $activeGroup['name'] }}</h2>
+                    @if ($activeGroup['description'])
+                        <p>{{ $activeGroup['description'] }}</p>
+                    @endif
+                </div>
+                <span class="section-count">{{ $activeGroup['tables']->count() }}</span>
             </div>
-            <span class="section-count">{{ $tableGroups->sum(fn ($group) => $group['tables']->count()) }}</span>
-        </div>
-        <div class="module-groups">
-            @foreach ($tableGroups as $group)
-                <section class="module-group">
-                    <div class="section-heading">
-                        <div>
-                            <h3>{{ $group['name'] }}</h3>
-                            <p>{{ $group['tables']->count() }} tabel</p>
-                        </div>
-                    </div>
-                    <div class="resource-grid">
-                        @foreach ($group['tables'] as $table)
-                            <a
-                                class="resource-card {{ $table['available'] ? '' : 'is-unavailable' }}"
-                                @if ($table['available']) href="{{ route('modules.records.index', [$moduleKey, $table['key']]) }}" @else aria-disabled="true" @endif
-                            >
-                                <span class="resource-card-main">
-                                    <strong>{{ $table['label'] }}</strong>
-                                    <small>{{ $table['key'] }}</small>
-                                </span>
-                                <span class="resource-card-meta">
-                                    @if ($table['available'])
-                                        <span>{{ number_format($table['count']) }} data</span>
-                                        <x-ui.status-badge :status="$table['editable'] ? 'active' : 'pending'">
-                                            {{ $table['editable'] ? 'Kelola' : 'Lihat' }}
-                                        </x-ui.status-badge>
-                                    @else
-                                        <x-ui.status-badge status="inactive">Migrasi belum dijalankan</x-ui.status-badge>
-                                    @endif
-                                </span>
-                            </a>
-                        @endforeach
-                    </div>
-                </section>
-            @endforeach
-        </div>
-    </section>
+            <div class="core-resource-list">
+                @foreach ($activeGroup['tables'] as $table)
+                    <a
+                        class="core-resource-link {{ $table['available'] ? '' : 'is-unavailable' }}"
+                        @if ($table['available'])
+                            href="{{ route('modules.records.index', [$moduleKey, $table['key']]).'?group='.urlencode($activeGroupSlug) }}"
+                        @else
+                            aria-disabled="true"
+                        @endif
+                    >
+                        <span class="core-resource-copy">
+                            <strong>{{ $table['label'] }}</strong>
+                            <small>{{ $table['available'] ? number_format($table['count'], 0, ',', '.').' data' : 'Data belum tersedia' }}</small>
+                        </span>
+                        <span class="core-resource-action">
+                            @if ($table['available'])
+                                <x-ui.status-badge :status="$table['editable'] ? 'active' : 'pending'">
+                                    {{ $table['editable'] ? 'Kelola' : 'Lihat saja' }}
+                                </x-ui.status-badge>
+                            @endif
+                            <span aria-hidden="true">→</span>
+                        </span>
+                    </a>
+                @endforeach
+            </div>
+        </section>
+    @else
+        <section class="panel">
+            <x-ui.empty-state
+                title="Kelompok data belum tersedia"
+                description="Tidak ada data yang dapat ditampilkan pada kelompok ini."
+            />
+        </section>
+    @endif
 @endsection

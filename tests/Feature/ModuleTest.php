@@ -34,6 +34,7 @@ class ModuleTest extends TestCase
         ]);
         $user->roles()->attach($role);
 
+        DB::table('school_modules')->update(['is_enabled' => true]);
         $this->actingAs($user);
     }
 
@@ -151,18 +152,12 @@ class ModuleTest extends TestCase
 
     public function test_boolean_columns_render_as_toggles_and_readable_values(): void
     {
-        DB::table('modules')->insert([
-            'module_key' => 'enabled-test',
-            'name' => 'Enabled test',
-            'is_core' => true,
-        ]);
-
-        $this->get(route('modules.records.create', ['core', 'modules']))
+        $this->get(route('modules.records.create', ['core', 'roles']))
             ->assertOk()
-            ->assertSee('name="is_core"', false)
+            ->assertSee('name="is_active"', false)
             ->assertSee('type="checkbox"', false);
 
-        $this->get(route('modules.records.index', ['core', 'modules']))
+        $this->get(route('modules.records.index', ['core', 'roles']))
             ->assertOk()
             ->assertSee('Ya');
     }
@@ -176,7 +171,7 @@ class ModuleTest extends TestCase
         $this->post(route('modules.records.store', ['core', 'people']), [
             'first_name' => 'Ayu',
             'last_name' => 'Santika',
-        ])->assertRedirect(route('modules.records.index', ['core', 'people']));
+        ])->assertRedirect(route('modules.records.index', ['core', 'people']).'?group=warga-sekolah');
 
         $person = DB::table('people')->first();
         $this->assertSame('Ayu', $person->first_name);
@@ -184,7 +179,7 @@ class ModuleTest extends TestCase
         $this->put(route('modules.records.update', ['core', 'people', $person->id]), [
             'first_name' => 'Ayu Putri',
             'last_name' => 'Santika',
-        ])->assertRedirect(route('modules.records.show', ['core', 'people', $person->id]));
+        ])->assertRedirect(route('modules.records.show', ['core', 'people', $person->id]).'?group=warga-sekolah');
 
         $this->get(route('modules.records.index', ['core', 'people']))
             ->assertOk()
@@ -199,13 +194,63 @@ class ModuleTest extends TestCase
             ->assertSee('Pengumuman');
     }
 
-    public function test_core_module_tables_are_grouped_by_purpose(): void
+    public function test_core_workspace_organises_operational_data_by_task(): void
     {
         $this->get(route('modules.show', 'core'))
             ->assertOk()
-            ->assertSee('Pengaturan sekolah')
-            ->assertSee('Warga sekolah &amp; akses', false)
-            ->assertSee('Data induk akademik');
+            ->assertSee('Data dasar')
+            ->assertSee('Tahun ajaran')
+            ->assertSee('Struktur akademik')
+            ->assertSee('Warga sekolah')
+            ->assertDontSee('school_settings')
+            ->assertDontSee('<small>academic_years</small>', false);
+
+        $this->get(route('modules.show', 'core').'?group=warga-sekolah')
+            ->assertOk()
+            ->assertSee('Profil siswa')
+            ->assertDontSee('href="'.route('modules.records.index', ['core', 'academic_years']), false);
+    }
+
+    public function test_module_workspaces_use_task_tabs_and_distinct_icons(): void
+    {
+        $this->get(route('modules.show', 'admissions'))
+            ->assertOk()
+            ->assertSee('aria-label="Kelompok spmb"', false)
+            ->assertSee('Perencanaan penerimaan')
+            ->assertSee('Pendaftaran siswa')
+            ->assertSee('aria-current="page"', false)
+            ->assertSee('module-icon-clipboard', false)
+            ->assertDontSee('class="resource-grid"', false);
+
+        $this->get(route('modules.show', 'admissions').'?group=pembayaran-dan-daftar-ulang')
+            ->assertOk()
+            ->assertSee('Transaksi pembayaran')
+            ->assertDontSee('Calon siswa')
+            ->assertSee('group=pembayaran-dan-daftar-ulang');
+    }
+
+    public function test_non_core_module_tabs_cover_every_registered_table(): void
+    {
+        foreach (config('modules.domains') as $moduleKey => $module) {
+            if ($moduleKey === 'core') {
+                continue;
+            }
+
+            $groupedTables = collect(config("modules.table_groups.{$moduleKey}", []))
+                ->flatten()
+                ->all();
+
+            $this->assertEqualsCanonicalizing(
+                array_keys($module['tables']),
+                $groupedTables,
+                "{$moduleKey} workspace tabs must include every registered table.",
+            );
+            $this->assertSame(
+                count($groupedTables),
+                count(array_unique($groupedTables)),
+                "{$moduleKey} workspace tabs must not repeat a table.",
+            );
+        }
     }
 
     public function test_unique_fields_are_validated_and_attempt_history_is_read_only(): void
@@ -222,5 +267,13 @@ class ModuleTest extends TestCase
 
         $this->get(route('modules.records.create', ['exams', 'exam_attempts']))
             ->assertForbidden();
+    }
+
+    public function test_school_configuration_and_module_status_cannot_be_changed_through_generic_crud(): void
+    {
+        foreach (['school_profile', 'school_settings', 'modules', 'school_modules'] as $table) {
+            $this->get(route('modules.records.create', ['core', $table]))
+                ->assertForbidden();
+        }
     }
 }

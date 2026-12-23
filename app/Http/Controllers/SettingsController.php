@@ -51,20 +51,20 @@ class SettingsController
     ];
 
     private const SETTING_SECTIONS = [
-        'school' => ['title' => 'Identitas sekolah', 'description' => 'Informasi resmi dan kontak sekolah.'],
-        'general' => ['title' => 'Umum dan modul', 'description' => 'Zona waktu, format tanggal, periode akademik, dan modul aktif.'],
-        'access' => ['title' => 'Peran dan hak akses', 'description' => 'Kelola akun, peran, serta izin akses melalui data yang sudah tersimpan.'],
-        'admissions' => ['title' => 'Pengaturan penerimaan', 'description' => 'Kelola periode, jalur, program, kuota, dan status penerimaan.'],
-        'attendance' => ['title' => 'Presensi harian', 'description' => 'Atur metode, jadwal, hari aktif, koreksi, dan lokasi presensi.'],
-        'profile' => ['title' => 'Profil saya', 'description' => 'Kelola informasi profil dan preferensi pribadi.'],
-        'security' => ['title' => 'Keamanan akun', 'description' => 'Perbarui kata sandi akun Anda.'],
+        'school-settings' => ['title' => 'Pengaturan sekolah', 'description' => 'Daftar opsi tetap sekolah akan ditentukan.'],
+        'school' => ['title' => 'Identitas sekolah', 'description' => 'Ubah identitas dan informasi kontak sekolah.'],
+        'general' => ['title' => 'Umum', 'description' => 'Atur zona waktu dan format tanggal aplikasi.'],
+        'modules' => ['title' => 'Aktivasi modul', 'description' => 'Aktifkan atau nonaktifkan modul bawaan.'],
+        'access' => ['title' => 'Akun dan hak akses', 'description' => 'Kelola data akun, peran, dan hak akses yang tersedia.'],
+        'admissions' => ['title' => 'Penerimaan siswa', 'description' => 'Atur periode, jalur, program, dan kuota penerimaan.'],
+        'attendance' => ['title' => 'Presensi harian', 'description' => 'Atur metode, jadwal, hari aktif, dan koreksi presensi.'],
+        'profile' => ['title' => 'Pengaturan pribadi', 'description' => 'Ubah profil dan preferensi akun Anda.'],
+        'security' => ['title' => 'Ubah kata sandi', 'description' => 'Ganti kata sandi akun Anda.'],
     ];
 
-    public function index(): View
+    public function index(): RedirectResponse
     {
-        return view('settings.index', [
-            'sections' => array_slice(self::SETTING_SECTIONS, 0, 5, true),
-        ]);
+        return redirect()->route('settings.show', 'school-settings');
     }
 
     public function show(string $section): View
@@ -74,6 +74,7 @@ class SettingsController
         $data = [
             'section' => $section,
             'sectionInfo' => self::SETTING_SECTIONS[$section],
+            'sectionNavigation' => $this->sectionNavigation($section),
             'breadcrumbs' => in_array($section, ['profile', 'security'], true)
                 ? [
                     ['label' => 'Beranda', 'url' => route('home')],
@@ -93,8 +94,7 @@ class SettingsController
         } elseif ($section === 'general') {
             $data['settings'] = $this->settingsByKey();
             $data['timezones'] = timezone_identifiers_list();
-            $data['academicYears'] = DB::table('academic_years')->orderByDesc('starts_on')->get(['id', 'name']);
-            $data['semesters'] = DB::table('semesters')->orderByDesc('starts_on')->get(['id', 'name', 'academic_year_id']);
+        } elseif ($section === 'modules') {
             $data['modules'] = $this->moduleRows();
         } elseif ($section === 'access') {
             $data['resources'] = $this->resourceRows('core', [
@@ -115,6 +115,7 @@ class SettingsController
                 ->all();
             $data['timezones'] = timezone_identifiers_list();
         }
+        $data['settingItems'] = $this->settingItems($section, $data);
 
         return view('settings.show', $data);
     }
@@ -178,10 +179,25 @@ class SettingsController
         $values = $request->validate([
             'timezone' => ['required', Rule::in(timezone_identifiers_list())],
             'date_format' => ['required', Rule::in(self::DATE_FORMATS)],
+        ], self::VALIDATION_MESSAGES);
+
+        DB::transaction(function () use ($values): void {
+            foreach ([
+                'timezone' => $values['timezone'],
+                'date_format' => $values['date_format'],
+            ] as $key => $value) {
+                $this->saveSetting($key, $value, 'general');
+            }
+        });
+
+        return back()->with('success', 'Pengaturan umum berhasil disimpan.');
+    }
+
+    public function updateAcademicPeriod(Request $request): RedirectResponse
+    {
+        $values = $request->validate([
             'academic_year_id' => ['nullable', 'integer', 'exists:academic_years,id'],
             'semester_id' => ['nullable', 'integer', 'exists:semesters,id'],
-            'enabled_modules' => ['array'],
-            'enabled_modules.*' => ['string', Rule::in(array_diff(array_keys(config('modules.domains')), ['system']))],
         ], self::VALIDATION_MESSAGES);
 
         if (! empty($values['semester_id'])) {
@@ -193,37 +209,50 @@ class SettingsController
             ], self::VALIDATION_MESSAGES)->validate();
         }
 
-        $enabledModules = $values['enabled_modules'] ?? [];
-        DB::transaction(function () use ($values, $enabledModules): void {
-            foreach ([
-                'timezone' => $values['timezone'],
-                'date_format' => $values['date_format'],
-                'academic_year_id' => $values['academic_year_id'] ?? null,
-                'semester_id' => $values['semester_id'] ?? null,
-            ] as $key => $value) {
-                $this->saveSetting($key, $value, 'general');
-            }
-
-            foreach (array_diff(array_keys(config('modules.domains')), ['system']) as $key) {
-                $module = DB::table('modules')->where('module_key', $key)->first();
-                abort_unless($module, 500, "Katalog modul {$key} belum tersedia. Jalankan migrasi basis data terlebih dahulu.");
-
-                $isEnabled = $module->is_core || in_array($key, $enabledModules, true);
-                $current = DB::table('school_modules')->where('module_id', $module->id)->first();
-                $now = now();
-                DB::table('school_modules')->updateOrInsert(
-                    ['module_id' => $module->id],
-                    [
-                        'is_enabled' => $isEnabled,
-                        'activated_at' => $isEnabled ? ($current?->activated_at ?? $now) : null,
-                        'created_at' => $current?->created_at ?? $now,
-                        'updated_at' => $now,
-                    ],
-                );
-            }
+        DB::transaction(function () use ($values): void {
+            $this->saveSetting('academic_year_id', $values['academic_year_id'] ?? null, 'academic');
+            $this->saveSetting('semester_id', $values['semester_id'] ?? null, 'academic');
         });
 
-        return back()->with('success', 'Pengaturan umum berhasil disimpan.');
+        return back()->with('success', 'Periode akademik aktif berhasil diperbarui.');
+    }
+
+    public function updateModuleStatus(Request $request, string $module): RedirectResponse
+    {
+        abort_unless(isset(config('modules.domains')[$module]) && $module !== 'system', 404);
+
+        $values = $request->validate([
+            'is_enabled' => ['required', 'boolean'],
+        ], self::VALIDATION_MESSAGES);
+
+        $moduleRecord = DB::table('modules')->where('module_key', $module)->first();
+        abort_unless($moduleRecord, 404);
+
+        $isEnabled = $request->boolean('is_enabled');
+        if ($moduleRecord->is_core && ! $isEnabled) {
+            return back()->withErrors([
+                'is_enabled' => 'Modul inti harus tetap aktif.',
+            ]);
+        }
+
+        $current = DB::table('school_modules')->where('module_id', $moduleRecord->id)->first();
+        abort_unless($current, 500, 'Status aktivasi modul belum tersedia.');
+
+        $now = now();
+        DB::table('school_modules')
+            ->where('module_id', $moduleRecord->id)
+            ->update([
+                'is_enabled' => $isEnabled,
+                'activated_at' => $isEnabled ? ($current->activated_at ?? $now) : null,
+                'updated_at' => $now,
+            ]);
+
+        return back()->with(
+            'success',
+            $isEnabled
+                ? 'Modul '.$moduleRecord->name.' berhasil diaktifkan.'
+                : 'Modul '.$moduleRecord->name.' dinonaktifkan. Data yang sudah tersimpan tidak dihapus.',
+        );
     }
 
     public function updateAttendance(Request $request): RedirectResponse
@@ -332,12 +361,15 @@ class SettingsController
             ->get([
                 'modules.module_key as key',
                 'modules.name',
+                'modules.description',
                 'modules.is_core',
                 'school_modules.is_enabled',
             ])
             ->map(fn (object $module): array => [
                 'key' => $module->key,
                 'name' => config("modules.domains.{$module->key}.name", $module->name),
+                'description' => config("modules.domains.{$module->key}.description", $module->description),
+                'icon' => config("modules.domains.{$module->key}.icon", 'grid'),
                 'is_core' => (bool) $module->is_core,
                 'is_enabled' => (bool) $module->is_enabled,
             ])
@@ -346,6 +378,17 @@ class SettingsController
 
     private function resourceRows(string $module, array $tables): array
     {
+        if ($module !== 'core') {
+            $isEnabled = DB::table('modules')
+                ->join('school_modules', 'school_modules.module_id', '=', 'modules.id')
+                ->where('modules.module_key', $module)
+                ->where('school_modules.is_enabled', true)
+                ->exists();
+            if (! $isEnabled) {
+                return [];
+            }
+        }
+
         return collect(config("modules.domains.{$module}.tables"))
             ->only($tables)
             ->map(fn (string $label, string $table): array => [
@@ -356,5 +399,85 @@ class SettingsController
             ])
             ->values()
             ->all();
+    }
+
+    private function sectionNavigation(string $section): array
+    {
+        $keys = in_array($section, ['profile', 'security'], true)
+            ? ['profile', 'security']
+            : ['school-settings', 'school', 'general', 'modules', 'access', 'admissions', 'attendance'];
+
+        return collect(self::SETTING_SECTIONS)
+            ->only($keys)
+            ->map(fn (array $info, string $key): array => [
+                'key' => $key,
+                'title' => $key === 'profile' ? 'Profil saya' : $info['title'],
+                'url' => in_array($key, ['profile', 'security'], true)
+                    ? route($key === 'profile' ? 'profile.edit' : 'profile.security')
+                    : route('settings.show', $key),
+            ])
+            ->values()
+            ->all();
+    }
+
+    private function settingItems(string $section, array $data): array
+    {
+        return match ($section) {
+            'school' => [
+                ['id' => 'name', 'label' => 'Nama sekolah'],
+                ['id' => 'npsn', 'label' => 'NPSN'],
+                ['id' => 'education_level', 'label' => 'Jenjang pendidikan'],
+                ['id' => 'phone', 'label' => 'Nomor telepon'],
+                ['id' => 'email', 'label' => 'Email sekolah'],
+                ['id' => 'website', 'label' => 'Situs web'],
+                ['id' => 'logo', 'label' => 'Logo sekolah'],
+                ['id' => 'address', 'label' => 'Alamat'],
+                ['id' => 'principal_person_id', 'label' => 'Kepala sekolah'],
+                ['id' => 'principal_name', 'label' => 'Nama kepala sekolah'],
+                ['id' => 'principal_nip', 'label' => 'NIP kepala sekolah'],
+                ['id' => 'principal_email', 'label' => 'Email kepala sekolah'],
+                ['id' => 'is_active', 'label' => 'Status sekolah'],
+            ],
+            'general' => [
+                ['id' => 'timezone', 'label' => 'Zona waktu'],
+                ['id' => 'date_format', 'label' => 'Format tanggal'],
+            ],
+            'modules' => collect($data['modules'] ?? [])
+                ->map(fn (array $module): array => [
+                    'id' => 'module-'.$module['key'],
+                    'label' => $module['name'],
+                ])
+                ->all(),
+            'access', 'admissions' => collect($data['resources'] ?? [])
+                ->map(fn (array $resource): array => [
+                    'id' => 'resource-'.$resource['table'],
+                    'label' => $resource['label'],
+                ])
+                ->all(),
+            'attendance' => [
+                ['id' => 'attendance_method', 'label' => 'Metode presensi'],
+                ['id' => 'late_tolerance_minutes', 'label' => 'Toleransi keterlambatan'],
+                ['id' => 'start_time', 'label' => 'Jam mulai'],
+                ['id' => 'end_time', 'label' => 'Jam akhir'],
+                ['id' => 'work_days', 'label' => 'Hari aktif'],
+                ['id' => 'correction_policy', 'label' => 'Kebijakan koreksi'],
+                ['id' => 'radius_meters', 'label' => 'Radius GPS'],
+                ['id' => 'latitude', 'label' => 'Lintang'],
+                ['id' => 'longitude', 'label' => 'Bujur'],
+                ['id' => 'service_enabled', 'label' => 'Layanan presensi'],
+            ],
+            'profile' => [
+                ['id' => 'name', 'label' => 'Nama'],
+                ['id' => 'email', 'label' => 'Email'],
+                ['id' => 'timezone', 'label' => 'Zona waktu pribadi'],
+                ['id' => 'date_format', 'label' => 'Format tanggal pribadi'],
+            ],
+            'security' => [
+                ['id' => 'current_password', 'label' => 'Kata sandi saat ini'],
+                ['id' => 'password', 'label' => 'Kata sandi baru'],
+                ['id' => 'password_confirmation', 'label' => 'Konfirmasi kata sandi'],
+            ],
+            default => [],
+        };
     }
 }

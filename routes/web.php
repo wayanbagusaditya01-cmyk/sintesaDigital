@@ -23,11 +23,13 @@ Route::middleware(['auth', 'user.settings'])->group(function (): void {
     Route::middleware('administrator')->group(function (): void {
         Route::get('/settings', [SettingsController::class, 'index'])->name('settings.index');
         Route::get('/settings/{section}', [SettingsController::class, 'show'])
-            ->whereIn('section', ['school', 'general', 'access', 'admissions', 'attendance'])
+            ->whereIn('section', ['school-settings', 'school', 'general', 'modules', 'access', 'admissions', 'attendance'])
             ->name('settings.show');
         Route::put('/settings/school', [SettingsController::class, 'updateSchool'])->name('settings.school.update');
         Route::put('/settings/general', [SettingsController::class, 'updateGeneral'])->name('settings.general.update');
+        Route::put('/settings/modules/{module}', [SettingsController::class, 'updateModuleStatus'])->name('settings.modules.update');
         Route::put('/settings/attendance', [SettingsController::class, 'updateAttendance'])->name('settings.attendance.update');
+        Route::put('/core/academic-period', [SettingsController::class, 'updateAcademicPeriod'])->name('core.academic-period.update');
 
         Route::prefix('modules')->name('modules.')->controller(ModuleController::class)->group(function (): void {
             Route::get('/', 'index')->name('index');

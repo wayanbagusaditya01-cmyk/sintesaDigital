@@ -9,7 +9,47 @@
         'breadcrumbs' => $breadcrumbs,
     ])
 
-    @if ($section === 'school')
+    <nav class="workspace-tabs settings-tabs" aria-label="{{ in_array($section, ['profile', 'security'], true) ? 'Pengaturan pribadi' : 'Kategori pengaturan' }}">
+        @foreach ($sectionNavigation as $navigationItem)
+            <a href="{{ $navigationItem['url'] }}" @if ($navigationItem['key'] === $section) aria-current="page" @endif>
+                {{ $navigationItem['title'] }}
+            </a>
+        @endforeach
+    </nav>
+
+    <div class="settings-workspace-layout">
+        <div class="settings-workspace-main">
+    @if ($section === 'school-settings')
+        <section class="panel settings-panel">
+            <div class="section-heading">
+                <div>
+                    <h2>Opsi tetap sekolah</h2>
+                    <p>Pengaturan di sini akan berupa nilai pilihan atau aktif/nonaktif.</p>
+                </div>
+            </div>
+            <div class="table-wrap">
+                <table class="data-table">
+                    <thead>
+                        <tr>
+                            <th scope="col">Pengaturan</th>
+                            <th scope="col">Nilai saat ini</th>
+                            <th scope="col">Tindakan</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td colspan="3">
+                                <x-ui.empty-state
+                                    title="Belum ada opsi yang ditetapkan"
+                                    description="Jenis dan daftar pengaturan sekolah masih menunggu keputusan. Pengaturan umum dan presensi tetap tersedia di bagiannya masing-masing."
+                                />
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </section>
+    @elseif ($section === 'school')
         <section class="panel settings-panel">
             @if ($errors->has('school'))
                 <x-ui.alert type="error" title="Identitas sekolah tidak dapat disimpan">{{ $errors->first('school') }}</x-ui.alert>
@@ -118,59 +158,99 @@
                     </select>
                     @error('date_format')<small class="field-error">{{ $message }}</small>@enderror
                 </div>
-                <div class="form-field">
-                    <label for="academic_year_id">Tahun ajaran aktif</label>
-                    <select id="academic_year_id" name="academic_year_id">
-                        <option value="">Belum ditentukan</option>
-                        @foreach ($academicYears as $year)
-                            <option value="{{ $year->id }}" @selected((string) old('academic_year_id', $settings['academic_year_id'] ?? '') === (string) $year->id)>{{ $year->name }}</option>
-                        @endforeach
-                    </select>
-                    @error('academic_year_id')<small class="field-error">{{ $message }}</small>@enderror
-                </div>
-                <div class="form-field">
-                    <label for="semester_id">Semester aktif</label>
-                    <select id="semester_id" name="semester_id">
-                        <option value="">Belum ditentukan</option>
-                        @foreach ($semesters as $semester)
-                            <option value="{{ $semester->id }}" @selected((string) old('semester_id', $settings['semester_id'] ?? '') === (string) $semester->id)>{{ $semester->name }}</option>
-                        @endforeach
-                    </select>
-                    @error('semester_id')<small class="field-error">{{ $message }}</small>@enderror
-                </div>
-                <fieldset class="settings-module-fieldset">
-                    <legend>Modul yang diaktifkan</legend>
-                    <div class="settings-module-list">
-                        @php($enabledModules = old('enabled_modules', collect($modules)->filter(fn ($module) => $module['is_enabled'])->pluck('key')->all()))
-                        @foreach ($modules as $module)
-                            <label class="settings-module-option">
-                                @if ($module['is_core'])
-                                    <input type="checkbox" checked disabled>
-                                    <input type="hidden" name="enabled_modules[]" value="{{ $module['key'] }}">
-                                @else
-                                    <input type="checkbox" name="enabled_modules[]" value="{{ $module['key'] }}" @checked(in_array($module['key'], $enabledModules, true))>
-                                @endif
-                                <span><strong>{{ $module['name'] }}</strong><small>{{ $module['is_core'] ? 'Modul inti selalu aktif' : ($module['is_enabled'] ? 'Aktif' : 'Nonaktif') }}</small></span>
-                            </label>
-                        @endforeach
-                    </div>
-                    @error('enabled_modules.*')<small class="field-error">{{ $message }}</small>@enderror
-                </fieldset>
                 <div class="module-form-actions">
                     <x-ui.button type="submit">Simpan pengaturan umum</x-ui.button>
                 </div>
             </form>
         </section>
+    @elseif ($section === 'modules')
+        @if ($errors->has('is_enabled'))
+            <x-ui.alert type="error" title="Status modul tidak dapat diubah">{{ $errors->first('is_enabled') }}</x-ui.alert>
+        @endif
+        <section class="panel settings-panel">
+            <div class="table-wrap">
+                <table class="data-table module-status-table">
+                    <thead>
+                        <tr>
+                            <th scope="col">Modul</th>
+                            <th scope="col">Fungsi</th>
+                            <th scope="col">Status</th>
+                            <th scope="col">Tindakan</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach ($modules as $module)
+                            <tr id="module-{{ $module['key'] }}">
+                                <th scope="row">
+                                    <span class="module-status-name"><x-ui.module-icon :name="$module['icon']" class="module-status-icon" />{{ $module['name'] }}</span>
+                                    @if ($module['is_core'])
+                                        <small class="module-status-note">Modul inti</small>
+                                    @endif
+                                </th>
+                                <td>{{ $module['description'] }}</td>
+                                <td>
+                                    <x-ui.status-badge :status="$module['is_enabled'] ? 'active' : 'inactive'">
+                                        {{ $module['is_enabled'] ? 'Aktif' : 'Nonaktif' }}
+                                    </x-ui.status-badge>
+                                </td>
+                                <td class="table-actions">
+                                    @if ($module['is_core'])
+                                        <span class="text-muted">Selalu aktif</span>
+                                    @elseif ($module['is_enabled'])
+                                        <x-ui.confirm-dialog
+                                            :id="'disable-module-'.$module['key']"
+                                            :title="'Nonaktifkan '.$module['name'].'?'"
+                                            confirm-label="Nonaktifkan modul"
+                                        >
+                                            <x-slot:trigger>
+                                                <button class="button button-danger button-small" type="button">Nonaktifkan</button>
+                                            </x-slot:trigger>
+                                            <p>Modul tidak lagi tersedia melalui navigasi. Data yang sudah tersimpan tidak dihapus.</p>
+                                            <x-slot:action>
+                                                <form method="post" action="{{ route('settings.modules.update', $module['key']) }}">
+                                                    @csrf
+                                                    @method('PUT')
+                                                    <input type="hidden" name="is_enabled" value="0">
+                                                    <button class="button button-danger" type="submit">Nonaktifkan modul</button>
+                                                </form>
+                                            </x-slot:action>
+                                        </x-ui.confirm-dialog>
+                                    @else
+                                        <form method="post" action="{{ route('settings.modules.update', $module['key']) }}">
+                                            @csrf
+                                            @method('PUT')
+                                            <input type="hidden" name="is_enabled" value="1">
+                                            <button class="button button-secondary button-small" type="submit">Aktifkan</button>
+                                        </form>
+                                    @endif
+                                </td>
+                            </tr>
+                        @endforeach
+                    </tbody>
+                </table>
+            </div>
+        </section>
     @elseif (in_array($section, ['access', 'admissions'], true))
-        <div class="settings-resource-list">
-            @foreach ($resources as $resource)
-                <a class="panel settings-resource" href="{{ $resource['url'] }}">
-                    <span><strong>{{ $resource['label'] }}</strong><small>{{ $resource['table'] }}</small></span>
-                    <span class="settings-resource-count">{{ number_format($resource['count']) }} data</span>
-                    <span class="settings-card-arrow" aria-hidden="true">→</span>
-                </a>
-            @endforeach
-        </div>
+        @if ($section === 'admissions' && $resources === [])
+            <section class="panel">
+                <x-ui.empty-state
+                    title="Modul penerimaan nonaktif"
+                    description="Aktifkan modul ini untuk membuka data dan pengelolaannya."
+                    action="Buka aktivasi modul"
+                    :href="route('settings.show', 'modules')"
+                />
+            </section>
+        @else
+            <div class="settings-resource-list">
+                @foreach ($resources as $resource)
+                    <a class="panel settings-resource" id="resource-{{ $resource['table'] }}" href="{{ $resource['url'] }}">
+                        <span><strong>{{ $resource['label'] }}</strong></span>
+                        <span class="settings-resource-count">{{ number_format($resource['count']) }} data</span>
+                        <span class="settings-card-arrow" aria-hidden="true">→</span>
+                    </a>
+                @endforeach
+            </div>
+        @endif
     @elseif ($section === 'attendance')
         <section class="panel settings-panel">
             <form method="post" action="{{ route('settings.attendance.update') }}" class="module-form">
@@ -200,7 +280,7 @@
                     <input id="end_time" name="end_time" type="time" value="{{ old('end_time', $settings['end_time'] ?? '') }}">
                     @error('end_time')<small class="field-error">{{ $message }}</small>@enderror
                 </div>
-                <fieldset class="settings-module-fieldset">
+                <fieldset class="settings-module-fieldset" id="work_days">
                     <legend>Hari aktif</legend>
                     @php($selectedDays = old('work_days', $settings['work_days'] ?? []))
                     <div class="settings-day-list">
@@ -314,4 +394,16 @@
             </form>
         </section>
     @endif
+        </div>
+        @if ($settingItems !== [])
+            <aside class="settings-index-panel" aria-label="Pengaturan di halaman ini">
+                <div class="settings-index-heading">Di halaman ini</div>
+                <nav class="settings-index-list">
+                    @foreach ($settingItems as $item)
+                        <a href="#{{ $item['id'] }}">{{ $item['label'] }}</a>
+                    @endforeach
+                </nav>
+            </aside>
+        @endif
+    </div>
 @endsection

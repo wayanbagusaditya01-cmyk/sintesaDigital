@@ -8,11 +8,7 @@
     @vite(['resources/css/app.css', 'resources/js/app.js'])
 </head>
 <body class="auth-page">
-    @if (session()->has('success') || session()->has('warning') || session()->has('error') || session()->has('info'))
-        <div class="auth-flash">
-            @include('partials.flash-messages')
-        </div>
-    @endif
+    @include('partials.flash-messages')
     @yield('content')
 </body>
 </html>

@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\Core\Role;
 use App\Models\Core\SchoolSetting;
 use App\Models\User;
+use Database\Seeders\RoleAccountSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
@@ -53,6 +54,30 @@ class AuthenticationAndSettingsTest extends TestCase
         $this->assertGuest();
     }
 
+    public function test_role_account_seeder_creates_one_repeatable_account_per_role(): void
+    {
+        $seeder = new RoleAccountSeeder;
+        $seeder->run();
+        $seeder->run();
+
+        $accounts = [
+            'Administrator' => 'administrator@sintesadigital.test',
+            'Teacher' => 'teacher@sintesadigital.test',
+            'Student' => 'student@sintesadigital.test',
+            'Staff' => 'staff@sintesadigital.test',
+            'Guardian' => 'guardian@sintesadigital.test',
+        ];
+
+        $this->assertSame(count($accounts), User::query()->count());
+        $this->assertSame(count($accounts), Role::query()->count());
+
+        foreach ($accounts as $roleName => $email) {
+            $user = User::query()->where('email', $email)->firstOrFail();
+            $this->assertTrue(password_verify('Sintesa-Local-Only-2026!', $user->password));
+            $this->assertSame([$roleName], $user->roles()->pluck('name')->all());
+        }
+    }
+
     public function test_only_administrators_can_change_school_settings(): void
     {
         $user = $this->createUser('operator@example.test');
@@ -61,6 +86,14 @@ class AuthenticationAndSettingsTest extends TestCase
 
         $this->actingAs($user)
             ->get(route('settings.index'))
+            ->assertForbidden();
+
+        $this->actingAs($user)
+            ->get(route('modules.show', 'core'))
+            ->assertForbidden();
+
+        $this->actingAs($user)
+            ->put(route('settings.modules.update', 'academics'), ['is_enabled' => '1'])
             ->assertForbidden();
 
         $this->actingAs($user)
@@ -73,11 +106,49 @@ class AuthenticationAndSettingsTest extends TestCase
     {
         $this->actingAs($this->createAdministrator());
 
-        foreach (['school', 'general', 'access', 'admissions', 'attendance'] as $section) {
+        $this->get(route('settings.index'))
+            ->assertRedirect(route('settings.show', 'school-settings'));
+
+        foreach (['school-settings', 'school', 'general', 'modules', 'access', 'admissions', 'attendance'] as $section) {
             $this->get(route('settings.show', $section))->assertOk();
         }
 
         $this->get(route('profile.security'))->assertOk()->assertSee('Kata sandi saat ini');
+        $this->get(route('profile.edit'))
+            ->assertOk()
+            ->assertSee('Ubah kata sandi')
+            ->assertDontSee('Keamanan akun');
+    }
+
+    public function test_settings_subpages_use_tabs_and_contextual_settings_navigation(): void
+    {
+        $this->actingAs($this->createAdministrator());
+
+        $this->get(route('settings.show', 'general'))
+            ->assertOk()
+            ->assertSee('Kategori pengaturan')
+            ->assertSee('aria-current="page"', false)
+            ->assertSee('Pengaturan di halaman ini')
+            ->assertSee('href="#timezone"', false)
+            ->assertSee('href="#date_format"', false);
+
+        $this->get(route('profile.edit'))
+            ->assertOk()
+            ->assertSee('Pengaturan pribadi')
+            ->assertSee('href="#name"', false)
+            ->assertSee('href="#email"', false);
+    }
+
+    public function test_flash_messages_render_as_bottom_corner_toasts(): void
+    {
+        $this->actingAs($this->createAdministrator())
+            ->withSession(['success' => 'Modul berhasil diaktifkan.'])
+            ->get(route('settings.show', 'general'))
+            ->assertOk()
+            ->assertSee('toast-region', false)
+            ->assertSee('toast-success', false)
+            ->assertSee('Modul berhasil diaktifkan.')
+            ->assertDontSee('alert-success', false);
     }
 
     public function test_administrators_can_save_school_identity_and_general_settings(): void
@@ -100,17 +171,107 @@ class AuthenticationAndSettingsTest extends TestCase
         $this->put(route('settings.general.update'), [
             'timezone' => 'Asia/Jakarta',
             'date_format' => 'd/m/Y',
-            'academic_year_id' => null,
-            'semester_id' => null,
-            'enabled_modules' => ['core', 'student-affairs', 'academics'],
         ])->assertRedirect();
 
         $this->assertSame('Asia/Jakarta', SchoolSetting::query()->where('setting_key', 'timezone')->first()->setting_value);
-        $academicModuleId = DB::table('modules')->where('module_key', 'academics')->value('id');
+    }
+
+    public function test_active_academic_period_is_managed_from_core_and_must_match(): void
+    {
+        $this->actingAs($this->createAdministrator());
+        $firstYear = DB::table('academic_years')->insertGetId([
+            'name' => '2026/2027',
+            'starts_on' => '2026-07-01',
+            'ends_on' => '2027-06-30',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        $secondYear = DB::table('academic_years')->insertGetId([
+            'name' => '2027/2028',
+            'starts_on' => '2027-07-01',
+            'ends_on' => '2028-06-30',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        $semester = DB::table('semesters')->insertGetId([
+            'academic_year_id' => $firstYear,
+            'name' => 'Ganjil',
+            'starts_on' => '2026-07-01',
+            'ends_on' => '2026-12-31',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $this->get(route('modules.show', 'core').'?group=tahun-ajaran')
+            ->assertOk()
+            ->assertSee('Tahun ajaran aktif')
+            ->assertSee('Semester aktif');
+
+        $this->put(route('core.academic-period.update'), [
+            'academic_year_id' => $firstYear,
+            'semester_id' => $semester,
+        ])->assertRedirect()->assertSessionHasNoErrors();
+
+        $this->assertSame(
+            $firstYear,
+            json_decode(DB::table('school_settings')->where('setting_key', 'academic_year_id')->value('setting_value'), true),
+        );
+
+        $this->put(route('core.academic-period.update'), [
+            'academic_year_id' => $secondYear,
+            'semester_id' => $semester,
+        ])->assertRedirect()->assertSessionHasErrors('semester_id');
+
+        $this->assertSame(
+            $firstYear,
+            json_decode(DB::table('school_settings')->where('setting_key', 'academic_year_id')->value('setting_value'), true),
+        );
+    }
+
+    public function test_administrators_can_activate_and_deactivate_optional_modules(): void
+    {
+        $this->actingAs($this->createAdministrator());
+        $moduleId = DB::table('modules')->where('module_key', 'academics')->value('id');
+
+        $this->put(route('settings.modules.update', 'academics'), [
+            'is_enabled' => '1',
+        ])->assertRedirect();
+
         $this->assertDatabaseHas('school_modules', [
-            'module_id' => $academicModuleId,
+            'module_id' => $moduleId,
             'is_enabled' => true,
         ]);
+        $this->get(route('modules.show', 'academics'))->assertOk();
+
+        $this->put(route('settings.modules.update', 'academics'), [
+            'is_enabled' => '0',
+        ])->assertRedirect();
+
+        $this->assertDatabaseHas('school_modules', [
+            'module_id' => $moduleId,
+            'is_enabled' => false,
+        ]);
+        $this->get(route('modules.show', 'academics'))->assertForbidden();
+
+        $this->put(route('settings.modules.update', 'core'), [
+            'is_enabled' => '0',
+        ])->assertRedirect()->assertSessionHasErrors('is_enabled');
+
+        $this->assertDatabaseHas('school_modules', [
+            'module_id' => DB::table('modules')->where('module_key', 'core')->value('id'),
+            'is_enabled' => true,
+        ]);
+    }
+
+    public function test_school_settings_workspace_has_no_unconfirmed_options(): void
+    {
+        $this->actingAs($this->createAdministrator())
+            ->get(route('settings.show', 'school-settings'))
+            ->assertOk()
+            ->assertSee('Opsi tetap sekolah')
+            ->assertSee('Belum ada opsi yang ditetapkan')
+            ->assertSee('Nilai saat ini')
+            ->assertDontSee('sistem penamaan kelas');
     }
 
     public function test_personal_profile_preferences_and_password_are_saved(): void

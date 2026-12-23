@@ -8,18 +8,18 @@
         'description' => 'Data pada modul '.$module['name'].'.',
         'breadcrumbs' => [
             ['label' => 'Beranda', 'url' => route('home')],
-            ['label' => 'Modul sekolah', 'url' => route('modules.index')],
-            ['label' => $module['name'], 'url' => route('modules.show', $moduleKey)],
+            ['label' => 'Ruang kerja', 'url' => route('modules.index')],
+            ['label' => $module['name'], 'url' => $workspaceUrl],
             ['label' => $resource['label']],
         ],
         'actions' => $resource['editable']
-            ? new \Illuminate\Support\HtmlString('<a class="button" href="'.route('modules.records.create', [$moduleKey, $resource['table']]).'">Tambah data</a>')
+            ? new \Illuminate\Support\HtmlString('<a class="button" href="'.$createUrl.'">Tambah data</a>')
             : null,
     ])
 
     <section class="panel module-record-panel">
         <div class="record-toolbar">
-            <form class="record-search" method="get" action="{{ route('modules.records.index', [$moduleKey, $resource['table']]) }}" role="search">
+            <form class="record-search" method="get" action="{{ $resourceIndexUrl }}" role="search">
                 <label class="sr-only" for="record-search">Cari {{ $resource['label'] }}</label>
                 <input id="record-search" type="search" name="q" value="{{ $search }}" placeholder="Cari {{ mb_strtolower($resource['label']) }}...">
                 <x-ui.button variant="secondary" type="submit">Cari</x-ui.button>
@@ -58,9 +58,9 @@
                                     </td>
                                 @endforeach
                                 <td class="table-actions">
-                                    <a class="button button-tertiary button-small" href="{{ route('modules.records.show', [$moduleKey, $resource['table'], $record->{$primaryKey}]) }}">Lihat</a>
+                                    <a class="button button-tertiary button-small" href="{{ route('modules.records.show', [$moduleKey, $resource['table'], $record->{$primaryKey}]).($workspaceGroup ? '?group='.urlencode($workspaceGroup) : '') }}">Lihat</a>
                                     @if ($resource['editable'])
-                                        <a class="button button-secondary button-small" href="{{ route('modules.records.edit', [$moduleKey, $resource['table'], $record->{$primaryKey}]) }}">Ubah</a>
+                                        <a class="button button-secondary button-small" href="{{ route('modules.records.edit', [$moduleKey, $resource['table'], $record->{$primaryKey}]).($workspaceGroup ? '?group='.urlencode($workspaceGroup) : '') }}">Ubah</a>
                                     @endif
                                 </td>
                             </tr>

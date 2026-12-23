@@ -10,12 +10,12 @@
 
 <div {{ $attributes }}>
     <span data-dialog-trigger="{{ $id }}">{{ $trigger ?? '' }}</span>
-    <dialog class="confirm-dialog" id="{{ $id }}" aria-labelledby="{{ $id }}-title">
+    <dialog class="confirm-dialog" id="{{ $id }}" aria-labelledby="{{ $id }}-title" aria-describedby="{{ $id }}-description">
         <div class="confirm-dialog-content">
             <h2 id="{{ $id }}-title">{{ $title }}</h2>
-            <div class="confirm-dialog-copy">{{ $slot }}</div>
+            <div class="confirm-dialog-copy" id="{{ $id }}-description">{{ $slot }}</div>
             <div class="confirm-dialog-actions">
-                <form method="dialog"><button class="button button-secondary">{{ $cancelLabel }}</button></form>
+                <form method="dialog"><button class="button button-secondary" autofocus>{{ $cancelLabel }}</button></form>
                 @if (isset($action))
                     {{ $action }}
                 @elseif ($actionUrl)
