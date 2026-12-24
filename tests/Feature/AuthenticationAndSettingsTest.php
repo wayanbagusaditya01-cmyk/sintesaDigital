@@ -109,7 +109,10 @@ class AuthenticationAndSettingsTest extends TestCase
         $this->get(route('settings.index'))
             ->assertRedirect(route('settings.show', 'school-settings'));
 
-        foreach (['school-settings', 'school', 'general', 'modules', 'access', 'admissions', 'attendance'] as $section) {
+        foreach ([
+            'school-settings', 'school', 'general', 'modules', 'access', 'admissions',
+            'attendance', 'student-affairs', 'internships', 'academics', 'exams',
+        ] as $section) {
             $this->get(route('settings.show', $section))->assertOk();
         }
 
@@ -263,15 +266,53 @@ class AuthenticationAndSettingsTest extends TestCase
         ]);
     }
 
-    public function test_school_settings_workspace_has_no_unconfirmed_options(): void
+    public function test_module_activation_list_hides_core_data_and_exams_can_be_toggled(): void
+    {
+        $this->actingAs($this->createAdministrator());
+        $examModuleId = DB::table('modules')->where('module_key', 'exams')->value('id');
+
+        DB::table('modules')->where('id', $examModuleId)->update(['is_core' => true]);
+        DB::table('school_modules')->where('module_id', $examModuleId)->update(['is_enabled' => false]);
+
+        $this->get(route('settings.show', 'modules'))
+            ->assertOk()
+            ->assertDontSee('id="module-core"', false)
+            ->assertSee('id="module-exams"', false)
+            ->assertSee('Aktifkan', false);
+
+        $this->put(route('settings.modules.update', 'exams'), [
+            'is_enabled' => '1',
+        ])->assertRedirect()->assertSessionHasNoErrors();
+
+        $this->assertDatabaseHas('school_modules', [
+            'module_id' => $examModuleId,
+            'is_enabled' => true,
+        ]);
+        $this->get(route('modules.show', 'exams'))->assertOk();
+
+        $this->put(route('settings.modules.update', 'exams'), [
+            'is_enabled' => '0',
+        ])->assertRedirect()->assertSessionHasNoErrors();
+
+        $this->assertDatabaseHas('school_modules', [
+            'module_id' => $examModuleId,
+            'is_enabled' => false,
+        ]);
+        $this->get(route('modules.show', 'exams'))->assertForbidden();
+    }
+
+    public function test_school_settings_workspace_links_to_imported_module_settings(): void
     {
         $this->actingAs($this->createAdministrator())
             ->get(route('settings.show', 'school-settings'))
             ->assertOk()
-            ->assertSee('Opsi tetap sekolah')
-            ->assertSee('Belum ada opsi yang ditetapkan')
-            ->assertSee('Nilai saat ini')
-            ->assertDontSee('sistem penamaan kelas');
+            ->assertSee('Pengaturan dari aplikasi modul')
+            ->assertSee('Preferensi tampilan')
+            ->assertSee('Identitas dan logo sekolah')
+            ->assertSee('Kesiswaan')
+            ->assertSee('PKL')
+            ->assertSee('Akademik')
+            ->assertSee('Ujian');
     }
 
     public function test_personal_profile_preferences_and_password_are_saved(): void
@@ -284,6 +325,9 @@ class AuthenticationAndSettingsTest extends TestCase
             'email' => $user->email,
             'timezone' => 'Asia/Makassar',
             'date_format' => 'Y-m-d',
+            'appearance_mode' => 'dark',
+            'appearance_density' => 'compact',
+            'appearance_theme' => 'emerald',
         ])->assertRedirect();
 
         $this->assertDatabaseHas('user_preferences', [
@@ -291,7 +335,16 @@ class AuthenticationAndSettingsTest extends TestCase
             'preference_key' => 'date_format',
             'value' => '"Y-m-d"',
         ]);
-        $this->get(route('home'))->assertOk();
+        $this->assertDatabaseHas('user_preferences', [
+            'user_id' => $user->id,
+            'preference_key' => 'appearance_theme',
+            'value' => '"emerald"',
+        ]);
+        $this->get(route('home'))
+            ->assertOk()
+            ->assertSee('data-appearance-mode="dark"', false)
+            ->assertSee('data-appearance-density="compact"', false)
+            ->assertSee('data-appearance-theme="emerald"', false);
         $this->assertSame('Y-m-d', config('app.date_format'));
         $this->assertSame('Asia/Makassar', date_default_timezone_get());
 
@@ -324,6 +377,46 @@ class AuthenticationAndSettingsTest extends TestCase
 
         $this->assertSame(0, SchoolSetting::query()->where('setting_key', 'latitude')->first()->setting_value);
         $this->assertSame(['monday', 'tuesday'], SchoolSetting::query()->where('setting_key', 'work_days')->first()->setting_value);
+    }
+
+    public function test_student_affairs_geofence_settings_are_saved_and_require_coordinates_when_enabled(): void
+    {
+        $this->actingAs($this->createAdministrator())
+            ->put(route('settings.student-affairs.update'), [
+                'location_name' => 'Kampus Utama',
+                'latitude' => '0',
+                'longitude' => '0',
+                'radius_meter' => 500,
+                'check_in_start' => '06:45',
+                'check_in_deadline' => '07:15',
+                'check_out_start' => '14:00',
+                'geofence_active' => '1',
+                'notes' => 'Gunakan titik gerbang utama.',
+            ])
+            ->assertRedirect()
+            ->assertSessionHasNoErrors();
+
+        $this->assertSame(0, SchoolSetting::query()
+            ->where('setting_key', 'student_attendance_latitude')
+            ->firstOrFail()
+            ->setting_value);
+        $this->assertSame(500, SchoolSetting::query()
+            ->where('setting_key', 'student_attendance_radius_meter')
+            ->firstOrFail()
+            ->setting_value);
+        $this->assertTrue(SchoolSetting::query()
+            ->where('setting_key', 'student_attendance_geofence_active')
+            ->firstOrFail()
+            ->setting_value);
+
+        $this->put(route('settings.student-affairs.update'), [
+            'location_name' => 'Kampus Utama',
+            'radius_meter' => 500,
+            'check_in_start' => '06:45',
+            'check_in_deadline' => '07:15',
+            'check_out_start' => '14:00',
+            'geofence_active' => '1',
+        ])->assertSessionHasErrors(['latitude', 'longitude']);
     }
 
     private function createAdministrator(): User

@@ -51,6 +51,28 @@ turunan, bukan menu utama.
 | 10  | Log Aktivitas      | Semua Aktivitas; Filter; Detail Aktivitas                                                                                                                              | Pencarian aktivitas lintas modul berdasarkan pengguna, modul, jenis aksi, dan waktu.                                                       | Core        |
 | 11  | Profil Saya        | Informasi Profil; Keamanan Akun                                                                                                                                        | Informasi profil dan pengaturan akun pribadi.                                                                                              | Core        |
 
+**Status implementasi SPMB:** Beranda panitia kini memiliki ringkasan pendaftar,
+status verifikasi, siklus, peminat/kuota per program, pintasan pengelolaan, dan
+daftar pendaftaran terbaru. Halaman data masih memakai workspace CRUD terpadu;
+portal publik dan workflow pendaftaran, verifikasi, serta keuangan dari aplikasi
+SPMB lama belum dipindahkan.
+
+**Status dashboard Kesiswaan, PKL, dan Ujian:** Ketiga modul kini memiliki
+beranda admin terpadu dengan ringkasan operasional, pintasan ke data terkait,
+dan tampilan kosong saat belum ada data. Kesiswaan menampilkan presensi,
+permohonan izin, serta tugas tanpa memaparkan isi konseling; PKL menampilkan
+periode, penempatan, jurnal, dan presensi; Ujian menampilkan jadwal, bank soal,
+dan permintaan akses. Workspace tabel per kelompok tetap tersedia. Portal dan
+alur multi-peran dari aplikasi lama belum dipindahkan.
+
+**Status pengaturan terpadu:** Hub pengaturan kini menautkan identitas/logo
+sekolah, SPMB, Kesiswaan, PKL, Akademik, dan Ujian. Pengaturan lokasi serta
+jadwal presensi siswa dan preferensi tampilan akun dapat disimpan langsung;
+periode praktik dan jadwal ujian tetap dikonfigurasi pada masing-masing data
+tempat atau jadwal seperti di aplikasi asal. Validasi geofence belum dipakai
+oleh alur presensi terpadu karena saat ini Kesiswaan baru menyediakan CRUD
+catatan presensi, belum alur absensi berbasis lokasi.
+
 ### 1.1.2. Halaman Utama dan Kelompok Modul Guru
 
 | No. | Nama Halaman | Subpages                                                                                 | Isi Halaman                                                                                                      | Modul Milik |

@@ -19,7 +19,13 @@ class ApplyUserSettings
             ->get()
             ->mapWithKeys(fn (SchoolSetting $setting): array => [$setting->setting_key => $setting->setting_value]);
         $userPreferences = $request->user()->preferences()
-            ->whereIn('preference_key', ['timezone', 'date_format'])
+            ->whereIn('preference_key', [
+                'timezone',
+                'date_format',
+                'appearance_mode',
+                'appearance_density',
+                'appearance_theme',
+            ])
             ->get()
             ->mapWithKeys(fn ($preference): array => [$preference->preference_key => $preference->value]);
         $timezone = $userPreferences->get('timezone')
@@ -28,13 +34,23 @@ class ApplyUserSettings
         $dateFormat = $userPreferences->get('date_format')
             ?? $schoolSettings->get('date_format')
             ?? 'd/m/Y';
+        $appearance = [
+            'mode' => $userPreferences->get('appearance_mode') ?? 'light',
+            'density' => $userPreferences->get('appearance_density') ?? 'comfortable',
+            'theme' => $userPreferences->get('appearance_theme') ?? 'default',
+        ];
 
         abort_unless(in_array($timezone, timezone_identifiers_list(), true), 500, 'Zona waktu tersimpan tidak valid.');
         abort_unless(in_array($dateFormat, self::DATE_FORMATS, true), 500, 'Format tanggal tersimpan tidak valid.');
+        abort_unless(isset(config('appearance.modes')[$appearance['mode']]), 500, 'Mode tampilan tersimpan tidak valid.');
+        abort_unless(isset(config('appearance.densities')[$appearance['density']]), 500, 'Kerapatan tampilan tersimpan tidak valid.');
+        abort_unless(isset(config('appearance.themes')[$appearance['theme']]), 500, 'Tema tampilan tersimpan tidak valid.');
 
         date_default_timezone_set($timezone);
         Carbon::setLocale('id');
         config(['app.date_format' => $dateFormat]);
+        view()->share('appearanceSettings', $appearance);
+        view()->share('appearanceTheme', config('appearance.themes.'.$appearance['theme']));
 
         return $next($request);
     }

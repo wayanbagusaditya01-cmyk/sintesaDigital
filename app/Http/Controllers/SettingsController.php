@@ -51,13 +51,17 @@ class SettingsController
     ];
 
     private const SETTING_SECTIONS = [
-        'school-settings' => ['title' => 'Pengaturan sekolah', 'description' => 'Daftar opsi tetap sekolah akan ditentukan.'],
+        'school-settings' => ['title' => 'Pengaturan sekolah dan modul', 'description' => 'Kelola preferensi tampilan dan pengaturan operasional tiap modul.'],
         'school' => ['title' => 'Identitas sekolah', 'description' => 'Ubah identitas dan informasi kontak sekolah.'],
         'general' => ['title' => 'Umum', 'description' => 'Atur zona waktu dan format tanggal aplikasi.'],
         'modules' => ['title' => 'Aktivasi modul', 'description' => 'Aktifkan atau nonaktifkan modul bawaan.'],
         'access' => ['title' => 'Akun dan hak akses', 'description' => 'Kelola data akun, peran, dan hak akses yang tersedia.'],
         'admissions' => ['title' => 'Penerimaan siswa', 'description' => 'Atur periode, jalur, program, dan kuota penerimaan.'],
         'attendance' => ['title' => 'Presensi harian', 'description' => 'Atur metode, jadwal, hari aktif, dan koreksi presensi.'],
+        'student-affairs' => ['title' => 'Kesiswaan', 'description' => 'Atur lokasi, jadwal, dan validasi radius presensi siswa.'],
+        'internships' => ['title' => 'PKL', 'description' => 'Atur periode PKL dan lokasi praktik, termasuk radius serta jadwal presensi per tempat.'],
+        'academics' => ['title' => 'Akademik', 'description' => 'Tentukan periode akademik aktif dan kelola pengaturan pembelajaran.'],
+        'exams' => ['title' => 'Ujian', 'description' => 'Atur jadwal ujian, waktu pelaksanaan, visibilitas, ruang, dan publikasi nilai.'],
         'profile' => ['title' => 'Pengaturan pribadi', 'description' => 'Ubah profil dan preferensi akun Anda.'],
         'security' => ['title' => 'Ubah kata sandi', 'description' => 'Ganti kata sandi akun Anda.'],
     ];
@@ -86,7 +90,9 @@ class SettingsController
                 ],
         ];
 
-        if ($section === 'school') {
+        if ($section === 'school-settings') {
+            $data['moduleSettings'] = $this->moduleSettingsSections();
+        } elseif ($section === 'school') {
             $data['profile'] = SchoolProfile::query()->first() ?? new SchoolProfile;
             $data['people'] = DB::table('people')
                 ->orderBy('first_name')
@@ -105,6 +111,41 @@ class SettingsController
                 'admission_cycles', 'admission_periods', 'admission_paths',
                 'admission_programs', 'admission_committee_members',
             ]);
+        } elseif ($section === 'student-affairs') {
+            $data['settings'] = $this->settingsByKey();
+            $data['schoolName'] = SchoolProfile::query()->value('name') ?? 'Sekolah';
+        } elseif ($section === 'internships') {
+            $data['resources'] = $this->resourceRows('internships', [
+                'pkl_periods', 'pkl_places', 'pkl_mentors',
+            ]);
+        } elseif ($section === 'academics') {
+            $periodSettings = DB::table('school_settings')
+                ->whereIn('setting_key', ['academic_year_id', 'semester_id'])
+                ->get(['setting_key', 'setting_value'])
+                ->mapWithKeys(fn (object $setting): array => [
+                    $setting->setting_key => json_decode($setting->setting_value, true),
+                ]);
+            $data['academicYears'] = DB::table('academic_years')
+                ->orderByDesc('starts_on')
+                ->get(['id', 'name', 'status']);
+            $data['semesters'] = DB::table('semesters')
+                ->join('academic_years', 'academic_years.id', '=', 'semesters.academic_year_id')
+                ->orderByDesc('semesters.starts_on')
+                ->get([
+                    'semesters.id',
+                    'semesters.name',
+                    'semesters.academic_year_id',
+                    'academic_years.name as academic_year_name',
+                ]);
+            $data['activeAcademicYearId'] = $periodSettings->get('academic_year_id');
+            $data['activeSemesterId'] = $periodSettings->get('semester_id');
+            $data['resources'] = $this->resourceRows('core', [
+                'academic_years', 'semesters', 'classes', 'subjects', 'rooms',
+            ]);
+        } elseif ($section === 'exams') {
+            $data['resources'] = $this->resourceRows('exams', [
+                'exam_schedules', 'question_packages', 'questions', 'exam_room_sessions',
+            ]);
         } elseif ($section === 'attendance') {
             $data['settings'] = $this->settingsByKey();
             $data['weekDays'] = self::WEEK_DAYS;
@@ -114,6 +155,11 @@ class SettingsController
                 ->mapWithKeys(fn ($preference): array => [$preference->preference_key => $preference->value])
                 ->all();
             $data['timezones'] = timezone_identifiers_list();
+            $data['appearanceModes'] = config('appearance.modes');
+            $data['appearanceDensities'] = config('appearance.densities');
+            $data['appearanceThemes'] = collect(config('appearance.themes'))
+                ->map(fn (array $theme): string => $theme['name'])
+                ->all();
         }
         $data['settingItems'] = $this->settingItems($section, $data);
 
@@ -229,7 +275,7 @@ class SettingsController
         abort_unless($moduleRecord, 404);
 
         $isEnabled = $request->boolean('is_enabled');
-        if ($moduleRecord->is_core && ! $isEnabled) {
+        if ($moduleRecord->is_core && $module !== 'exams' && ! $isEnabled) {
             return back()->withErrors([
                 'is_enabled' => 'Modul inti harus tetap aktif.',
             ]);
@@ -296,6 +342,46 @@ class SettingsController
         return back()->with('success', 'Pengaturan presensi harian berhasil disimpan.');
     }
 
+    public function updateStudentAffairsSettings(Request $request): RedirectResponse
+    {
+        $values = $request->validate([
+            'location_name' => ['required', 'string', 'max:255'],
+            'latitude' => ['nullable', 'required_if:geofence_active,1', 'numeric', 'between:-90,90'],
+            'longitude' => ['nullable', 'required_if:geofence_active,1', 'numeric', 'between:-180,180'],
+            'radius_meter' => ['required', 'integer', 'between:10,10000'],
+            'check_in_start' => ['required', 'date_format:H:i'],
+            'check_in_deadline' => ['required', 'date_format:H:i'],
+            'check_out_start' => ['required', 'date_format:H:i'],
+            'geofence_active' => ['required', 'boolean'],
+            'notes' => ['nullable', 'string', 'max:1000'],
+        ], self::VALIDATION_MESSAGES);
+
+        $values['latitude'] = isset($values['latitude']) ? (float) $values['latitude'] : null;
+        $values['longitude'] = isset($values['longitude']) ? (float) $values['longitude'] : null;
+        $values['radius_meter'] = (int) $values['radius_meter'];
+        $values['geofence_active'] = $request->boolean('geofence_active');
+
+        $settingKeys = [
+            'location_name' => 'student_attendance_location_name',
+            'latitude' => 'student_attendance_latitude',
+            'longitude' => 'student_attendance_longitude',
+            'radius_meter' => 'student_attendance_radius_meter',
+            'check_in_start' => 'student_attendance_check_in_start',
+            'check_in_deadline' => 'student_attendance_check_in_deadline',
+            'check_out_start' => 'student_attendance_check_out_start',
+            'geofence_active' => 'student_attendance_geofence_active',
+            'notes' => 'student_attendance_notes',
+        ];
+
+        DB::transaction(function () use ($values, $settingKeys): void {
+            foreach ($settingKeys as $input => $key) {
+                $this->saveSetting($key, $values[$input] ?? null, 'student-affairs');
+            }
+        });
+
+        return back()->with('success', 'Pengaturan presensi Kesiswaan berhasil disimpan.');
+    }
+
     public function updateProfile(Request $request): RedirectResponse
     {
         $user = $request->user();
@@ -304,6 +390,9 @@ class SettingsController
             'email' => ['required', 'email', 'max:255', Rule::unique('users', 'email')->ignore($user->id)],
             'timezone' => ['required', Rule::in(timezone_identifiers_list())],
             'date_format' => ['required', Rule::in(self::DATE_FORMATS)],
+            'appearance_mode' => ['sometimes', 'required', Rule::in(array_keys(config('appearance.modes')))],
+            'appearance_density' => ['sometimes', 'required', Rule::in(array_keys(config('appearance.densities')))],
+            'appearance_theme' => ['sometimes', 'required', Rule::in(array_keys(config('appearance.themes')))],
         ], self::VALIDATION_MESSAGES);
 
         DB::transaction(function () use ($user, $values): void {
@@ -312,7 +401,11 @@ class SettingsController
                 'email' => $values['email'],
             ]);
 
-            foreach (['timezone', 'date_format'] as $key) {
+            foreach (['timezone', 'date_format', 'appearance_mode', 'appearance_density', 'appearance_theme'] as $key) {
+                if (! array_key_exists($key, $values)) {
+                    continue;
+                }
+
                 $user->preferences()->updateOrCreate(
                     ['preference_key' => $key],
                     ['value' => $values[$key]],
@@ -357,6 +450,7 @@ class SettingsController
     {
         return DB::table('modules')
             ->leftJoin('school_modules', 'school_modules.module_id', '=', 'modules.id')
+            ->where('modules.module_key', '!=', 'core')
             ->orderBy('modules.name')
             ->get([
                 'modules.module_key as key',
@@ -370,7 +464,7 @@ class SettingsController
                 'name' => config("modules.domains.{$module->key}.name", $module->name),
                 'description' => config("modules.domains.{$module->key}.description", $module->description),
                 'icon' => config("modules.domains.{$module->key}.icon", 'grid'),
-                'is_core' => (bool) $module->is_core,
+                'is_core' => $module->key !== 'exams' && (bool) $module->is_core,
                 'is_enabled' => (bool) $module->is_enabled,
             ])
             ->all();
@@ -405,7 +499,10 @@ class SettingsController
     {
         $keys = in_array($section, ['profile', 'security'], true)
             ? ['profile', 'security']
-            : ['school-settings', 'school', 'general', 'modules', 'access', 'admissions', 'attendance'];
+            : [
+                'school-settings', 'school', 'general', 'modules', 'access', 'admissions',
+                'attendance', 'student-affairs', 'internships', 'academics', 'exams',
+            ];
 
         return collect(self::SETTING_SECTIONS)
             ->only($keys)
@@ -466,11 +563,29 @@ class SettingsController
                 ['id' => 'longitude', 'label' => 'Bujur'],
                 ['id' => 'service_enabled', 'label' => 'Layanan presensi'],
             ],
+            'student-affairs' => [
+                ['id' => 'location_name', 'label' => 'Nama lokasi'],
+                ['id' => 'latitude', 'label' => 'Latitude'],
+                ['id' => 'longitude', 'label' => 'Longitude'],
+                ['id' => 'radius_meter', 'label' => 'Radius presensi'],
+                ['id' => 'check_in_start', 'label' => 'Jam mulai masuk'],
+                ['id' => 'check_in_deadline', 'label' => 'Batas tepat waktu'],
+                ['id' => 'check_out_start', 'label' => 'Jam mulai pulang'],
+                ['id' => 'geofence_active', 'label' => 'Validasi geofence'],
+                ['id' => 'notes', 'label' => 'Keterangan'],
+            ],
+            'academics' => [
+                ['id' => 'academic_year_id', 'label' => 'Tahun ajaran aktif'],
+                ['id' => 'semester_id', 'label' => 'Semester aktif'],
+            ],
             'profile' => [
                 ['id' => 'name', 'label' => 'Nama'],
                 ['id' => 'email', 'label' => 'Email'],
                 ['id' => 'timezone', 'label' => 'Zona waktu pribadi'],
                 ['id' => 'date_format', 'label' => 'Format tanggal pribadi'],
+                ['id' => 'appearance_mode', 'label' => 'Mode tampilan'],
+                ['id' => 'appearance_density', 'label' => 'Kerapatan tampilan'],
+                ['id' => 'appearance_theme', 'label' => 'Tema warna'],
             ],
             'security' => [
                 ['id' => 'current_password', 'label' => 'Kata sandi saat ini'],
@@ -479,5 +594,56 @@ class SettingsController
             ],
             default => [],
         };
+    }
+
+    /**
+     * @return array<int, array{title: string, description: string, url: string, action: string}>
+     */
+    private function moduleSettingsSections(): array
+    {
+        return [
+            [
+                'title' => 'Preferensi tampilan',
+                'description' => 'Mode terang/gelap, kerapatan, dan tema warna untuk akun Anda.',
+                'url' => route('profile.edit'),
+                'action' => 'Atur tampilan',
+            ],
+            [
+                'title' => 'Identitas dan logo sekolah',
+                'description' => 'Logo yang digunakan bersama oleh SPMB dan portal sekolah.',
+                'url' => route('settings.show', 'school'),
+                'action' => 'Atur identitas',
+            ],
+            [
+                'title' => 'SPMB',
+                'description' => 'Siklus, periode, jalur penerimaan, program, dan kuota.',
+                'url' => route('settings.show', 'admissions'),
+                'action' => 'Atur penerimaan',
+            ],
+            [
+                'title' => 'Kesiswaan',
+                'description' => 'Lokasi sekolah, jam presensi, dan validasi radius GPS siswa.',
+                'url' => route('settings.show', 'student-affairs'),
+                'action' => 'Atur presensi siswa',
+            ],
+            [
+                'title' => 'PKL',
+                'description' => 'Periode dan lokasi praktik; radius serta jadwal presensi diatur per tempat.',
+                'url' => route('settings.show', 'internships'),
+                'action' => 'Atur PKL',
+            ],
+            [
+                'title' => 'Akademik',
+                'description' => 'Tahun ajaran, semester aktif, dan data pembelajaran.',
+                'url' => route('settings.show', 'academics'),
+                'action' => 'Atur akademik',
+            ],
+            [
+                'title' => 'Ujian',
+                'description' => 'Pengaturan waktu, ruang, visibilitas, dan nilai tersimpan pada tiap jadwal.',
+                'url' => route('settings.show', 'exams'),
+                'action' => 'Atur ujian',
+            ],
+        ];
     }
 }

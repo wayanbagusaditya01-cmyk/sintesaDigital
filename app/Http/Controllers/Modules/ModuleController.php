@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Modules;
 
+use App\Models\Admissions\AdmissionApplication;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\RedirectResponse;
@@ -204,6 +205,307 @@ class ModuleController
                     ]),
                 'activeAcademicYearId' => $periodSettings->get('academic_year_id'),
                 'activeSemesterId' => $periodSettings->get('semester_id'),
+            ]);
+        }
+
+        if ($module === 'admissions' && ! $request->query->has('group')) {
+            $stats = [
+                'total' => AdmissionApplication::query()->count(),
+                'submitted' => AdmissionApplication::query()->where('status', 'submitted')->count(),
+                'accepted' => AdmissionApplication::query()->where('status', 'accepted')->count(),
+                'needsRevision' => AdmissionApplication::query()->where('status', 'needs_revision')->count(),
+            ];
+            $latestCycle = DB::table('admission_cycles')
+                ->orderByDesc('opens_on')
+                ->orderByDesc('id')
+                ->first();
+            $programStats = DB::table('admission_programs')
+                ->join('departments', 'departments.id', '=', 'admission_programs.department_id')
+                ->join('admission_cycles', 'admission_cycles.id', '=', 'admission_programs.admission_cycle_id')
+                ->leftJoin('admission_applications', function ($join): void {
+                    $join->on('admission_applications.admission_program_id', '=', 'admission_programs.id')
+                        ->on('admission_applications.admission_cycle_id', '=', 'admission_programs.admission_cycle_id');
+                })
+                ->where('admission_programs.is_active', true)
+                ->groupBy(
+                    'admission_programs.id',
+                    'admission_programs.quota',
+                    'departments.code',
+                    'departments.name',
+                    'admission_cycles.name',
+                )
+                ->select([
+                    'admission_programs.id',
+                    'admission_programs.quota',
+                    'departments.code as department_code',
+                    'departments.name as department_name',
+                    'admission_cycles.name as cycle_name',
+                ])
+                ->selectRaw('COUNT(admission_applications.id) as applicant_count')
+                ->selectRaw("SUM(CASE WHEN admission_applications.status = 'accepted' THEN 1 ELSE 0 END) as accepted_count")
+                ->orderByDesc('applicant_count')
+                ->limit(6)
+                ->get()
+                ->map(function (object $program): object {
+                    $program->fill_percent = $program->quota > 0
+                        ? min(100, (int) round(($program->applicant_count / $program->quota) * 100))
+                        : ($program->applicant_count > 0 ? 100 : 0);
+
+                    return $program;
+                });
+            $statusLabels = [
+                'draft' => 'Draf',
+                'submitted' => 'Menunggu verifikasi',
+                'under_review' => 'Sedang ditinjau',
+                'verified' => 'Terverifikasi',
+                'needs_revision' => 'Perlu perbaikan',
+                'accepted' => 'Diterima',
+                'rejected' => 'Ditolak',
+            ];
+            $recentApplications = AdmissionApplication::query()
+                ->with([
+                    'admissionApplicant.person',
+                    'admissionProgram.department',
+                ])
+                ->orderByDesc('applied_on')
+                ->orderByDesc('id')
+                ->limit(6)
+                ->get()
+                ->map(function (AdmissionApplication $application) use ($statusLabels): AdmissionApplication {
+                    $person = $application->admissionApplicant?->person;
+                    $applicantName = $person
+                        ? trim(implode(' ', array_filter([$person->first_name, $person->middle_name, $person->last_name])))
+                        : ($application->applicant_snapshot['name'] ?? '');
+                    $status = strtolower($application->status);
+
+                    $application->setAttribute(
+                        'display_name',
+                        $applicantName !== '' ? $applicantName : $application->registration_number,
+                    );
+                    $application->setAttribute('status_label', $statusLabels[$status] ?? Str::headline($status));
+
+                    return $application;
+                });
+            $shortcuts = [
+                ['table' => 'admission_applications', 'label' => 'Data pendaftar', 'note' => 'Tinjau pendaftaran masuk', 'icon' => '01'],
+                ['table' => 'admission_cycles', 'label' => 'Siklus penerimaan', 'note' => 'Atur periode penerimaan', 'icon' => '02'],
+                ['table' => 'admission_periods', 'label' => 'Gelombang', 'note' => 'Kelola jadwal pendaftaran', 'icon' => '03'],
+                ['table' => 'admission_programs', 'label' => 'Program dan kuota', 'note' => 'Atur daya tampung', 'icon' => '04'],
+            ];
+
+            return view('modules.admissions', [
+                'moduleKey' => $module,
+                'module' => $definition,
+                'tableGroups' => $tableGroups,
+                'stats' => $stats,
+                'latestCycle' => $latestCycle,
+                'programStats' => $programStats,
+                'recentApplications' => $recentApplications,
+                'shortcuts' => $shortcuts,
+            ]);
+        }
+
+        if ($module === 'student-affairs' && ! $request->query->has('group')) {
+            $today = now()->toDateString();
+            $totalStudents = DB::table('student_profiles')
+                ->where('status', 'active')
+                ->count();
+            $attendanceToday = DB::table('student_attendance_records')
+                ->join('student_profiles', 'student_profiles.id', '=', 'student_attendance_records.student_profile_id')
+                ->where('student_profiles.status', 'active')
+                ->whereDate('student_attendance_records.recorded_on', $today)
+                ->whereIn('student_attendance_records.status', ['present', 'late'])
+                ->distinct()
+                ->count('student_attendance_records.student_profile_id');
+            $pendingLeaves = DB::table('student_leave_requests')
+                ->where('status', 'pending')
+                ->count();
+            $processingViolations = DB::table('student_violations')
+                ->where('handling_status', 'processing')
+                ->count();
+            $activeAssignments = DB::table('student_assignments')
+                ->where('status', 'active')
+                ->count();
+            $pendingSubmissions = DB::table('student_assignment_submissions')
+                ->where('status', 'submitted')
+                ->count();
+            $attendanceRate = $totalStudents > 0
+                ? min(100, (int) round(($attendanceToday / $totalStudents) * 100))
+                : 0;
+            $announcements = DB::table('announcements')
+                ->where('status', 'published')
+                ->whereNotNull('published_at')
+                ->where('published_at', '<=', now())
+                ->where(function ($query): void {
+                    $query->whereNull('expires_at')->orWhere('expires_at', '>=', now());
+                })
+                ->orderByDesc('published_at')
+                ->limit(4)
+                ->get(['id', 'title', 'published_at']);
+            $shortcuts = [
+                ['table' => 'student_attendance_records', 'label' => 'Presensi harian', 'note' => 'Pantau catatan kehadiran', 'icon' => '01'],
+                ['table' => 'student_leave_requests', 'label' => 'Permohonan izin', 'note' => 'Tinjau permohonan masuk', 'icon' => '02'],
+                ['table' => 'student_violations', 'label' => 'Pembinaan siswa', 'note' => 'Kelola tindak lanjut', 'icon' => '03'],
+                ['table' => 'announcements', 'label' => 'Pengumuman', 'note' => 'Kelola informasi sekolah', 'icon' => '04'],
+            ];
+
+            return view('modules.student-affairs', [
+                'moduleKey' => $module,
+                'module' => $definition,
+                'stats' => [
+                    'students' => $totalStudents,
+                    'attendance' => $attendanceToday,
+                    'pendingLeaves' => $pendingLeaves,
+                    'activeAssignments' => $activeAssignments,
+                    'processingViolations' => $processingViolations,
+                    'pendingSubmissions' => $pendingSubmissions,
+                    'attendanceRate' => $attendanceRate,
+                ],
+                'announcements' => $announcements,
+                'shortcuts' => $shortcuts,
+            ]);
+        }
+
+        if ($module === 'internships' && ! $request->query->has('group')) {
+            $activePlacements = DB::table('pkl_placements')
+                ->whereIn('status', ['active', 'aktif', 'Aktif']);
+            $pendingJournalStatuses = ['submitted', 'pending_review', 'menunggu', 'Menunggu'];
+            $pendingJournalCount = DB::table('pkl_journal_entries')
+                ->whereIn('status', $pendingJournalStatuses)
+                ->count();
+            $today = now()->toDateString();
+            $activePeriod = DB::table('pkl_periods')
+                ->whereIn('status', ['active', 'aktif', 'Aktif'])
+                ->orderByDesc('starts_on')
+                ->orderByDesc('id')
+                ->first();
+            $attendanceToday = DB::table('pkl_attendance_records')
+                ->whereDate('attendance_date', $today)
+                ->count();
+            $journalQueue = DB::table('pkl_journal_entries as journals')
+                ->join('pkl_placements as placements', 'placements.id', '=', 'journals.pkl_placement_id')
+                ->join('pkl_places as places', 'places.id', '=', 'placements.pkl_place_id')
+                ->join('student_profiles', 'student_profiles.id', '=', 'placements.student_profile_id')
+                ->join('people', 'people.id', '=', 'student_profiles.person_id')
+                ->whereIn('journals.status', $pendingJournalStatuses)
+                ->orderByDesc('journals.activity_date')
+                ->orderByDesc('journals.id')
+                ->limit(5)
+                ->get([
+                    'journals.id',
+                    'journals.title',
+                    'journals.activity_date',
+                    'journals.status',
+                    'places.name as place_name',
+                    'people.first_name',
+                    'people.middle_name',
+                    'people.last_name',
+                ])
+                ->map(function (object $journal): object {
+                    $journal->student_name = trim(implode(' ', array_filter([
+                        $journal->first_name,
+                        $journal->middle_name,
+                        $journal->last_name,
+                    ])));
+
+                    return $journal;
+                });
+            $recentPlacements = DB::table('pkl_placements as placements')
+                ->join('pkl_places as places', 'places.id', '=', 'placements.pkl_place_id')
+                ->join('pkl_periods as periods', 'periods.id', '=', 'placements.pkl_period_id')
+                ->join('student_profiles', 'student_profiles.id', '=', 'placements.student_profile_id')
+                ->join('people', 'people.id', '=', 'student_profiles.person_id')
+                ->orderByDesc('placements.updated_at')
+                ->orderByDesc('placements.id')
+                ->limit(5)
+                ->get([
+                    'placements.id',
+                    'placements.status',
+                    'places.name as place_name',
+                    'periods.name as period_name',
+                    'people.first_name',
+                    'people.middle_name',
+                    'people.last_name',
+                ])
+                ->map(function (object $placement): object {
+                    $placement->student_name = trim(implode(' ', array_filter([
+                        $placement->first_name,
+                        $placement->middle_name,
+                        $placement->last_name,
+                    ])));
+
+                    return $placement;
+                });
+            $shortcuts = [
+                ['table' => 'pkl_placements', 'label' => 'Penempatan siswa', 'note' => 'Kelola peserta dan lokasi', 'icon' => '01'],
+                ['table' => 'pkl_journal_entries', 'label' => 'Jurnal kegiatan', 'note' => 'Tinjau jurnal yang dikirim', 'icon' => '02'],
+                ['table' => 'pkl_periods', 'label' => 'Periode PKL', 'note' => 'Atur rentang pelaksanaan', 'icon' => '03'],
+                ['table' => 'pkl_places', 'label' => 'Tempat praktik', 'note' => 'Kelola mitra dan lokasi', 'icon' => '04'],
+            ];
+
+            return view('modules.internships', [
+                'moduleKey' => $module,
+                'module' => $definition,
+                'stats' => [
+                    'placements' => (clone $activePlacements)->count(),
+                    'pendingJournals' => $pendingJournalCount,
+                    'attendanceToday' => $attendanceToday,
+                    'activePlaces' => DB::table('pkl_places')->where('is_active', true)->count(),
+                ],
+                'activePeriod' => $activePeriod,
+                'journalQueue' => $journalQueue,
+                'recentPlacements' => $recentPlacements,
+                'shortcuts' => $shortcuts,
+            ]);
+        }
+
+        if ($module === 'exams' && ! $request->query->has('group')) {
+            $visibleStatuses = ['aktif', 'active'];
+            $activeScheduleCount = DB::table('exam_schedules')
+                ->whereIn('visibility_status', $visibleStatuses)
+                ->count();
+            $pendingAccessCount = DB::table('exam_access_requests')
+                ->where('status', 'menunggu')
+                ->count();
+            $upcomingSchedules = DB::table('exam_schedules')
+                ->join('subjects', 'subjects.id', '=', 'exam_schedules.subject_id')
+                ->whereIn('exam_schedules.visibility_status', $visibleStatuses)
+                ->where('exam_schedules.execution_status', 'belum_dimulai')
+                ->where('exam_schedules.starts_at', '>=', now())
+                ->orderBy('exam_schedules.starts_at')
+                ->limit(5)
+                ->get([
+                    'exam_schedules.id',
+                    'exam_schedules.title',
+                    'exam_schedules.exam_type',
+                    'exam_schedules.starts_at',
+                    'subjects.name as subject_name',
+                ]);
+            $activeAcademicYear = DB::table('academic_years')
+                ->where('status', 'active')
+                ->orderByDesc('starts_on')
+                ->orderByDesc('id')
+                ->first(['id', 'name', 'starts_on', 'ends_on']);
+            $shortcuts = [
+                ['table' => 'exam_schedules', 'label' => 'Jadwal ujian', 'note' => 'Atur ujian dan peserta', 'icon' => '01'],
+                ['table' => 'questions', 'label' => 'Bank soal', 'note' => 'Kelola paket dan soal', 'icon' => '02'],
+                ['table' => 'exam_access_requests', 'label' => 'Permintaan akses', 'note' => 'Tinjau permintaan siswa', 'icon' => '03'],
+                ['table' => 'exam_attempts', 'label' => 'Hasil pengerjaan', 'note' => 'Pantau pengerjaan ujian', 'icon' => '04'],
+            ];
+
+            return view('modules.exams', [
+                'moduleKey' => $module,
+                'module' => $definition,
+                'stats' => [
+                    'teachers' => DB::table('teacher_profiles')->where('employment_status', 'active')->count(),
+                    'students' => DB::table('student_profiles')->where('status', 'active')->count(),
+                    'activeSchedules' => $activeScheduleCount,
+                    'pendingAccess' => $pendingAccessCount,
+                    'questions' => DB::table('questions')->count(),
+                ],
+                'activeAcademicYear' => $activeAcademicYear,
+                'upcomingSchedules' => $upcomingSchedules,
+                'shortcuts' => $shortcuts,
             ]);
         }
 

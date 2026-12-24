@@ -211,14 +211,14 @@ class ModuleTest extends TestCase
             ->assertDontSee('href="'.route('modules.records.index', ['core', 'academic_years']), false);
     }
 
-    public function test_module_workspaces_use_task_tabs_and_distinct_icons(): void
+    public function test_admissions_dashboard_is_custom_and_grouped_views_remain_available(): void
     {
         $this->get(route('modules.show', 'admissions'))
             ->assertOk()
-            ->assertSee('aria-label="Kelompok spmb"', false)
-            ->assertSee('Perencanaan penerimaan')
-            ->assertSee('Pendaftaran siswa')
-            ->assertSee('aria-current="page"', false)
+            ->assertSee('Beranda SPMB')
+            ->assertSee('Peminat dan kuota program')
+            ->assertSee('Akses cepat')
+            ->assertSee('Data pendaftar')
             ->assertSee('module-icon-clipboard', false)
             ->assertDontSee('class="resource-grid"', false);
 
@@ -227,6 +227,202 @@ class ModuleTest extends TestCase
             ->assertSee('Transaksi pembayaran')
             ->assertDontSee('Calon siswa')
             ->assertSee('group=pembayaran-dan-daftar-ulang');
+    }
+
+    public function test_admissions_dashboard_shows_cycle_quota_and_recent_applicant_data(): void
+    {
+        $now = now();
+        $cycleId = DB::table('admission_cycles')->insertGetId([
+            'name' => 'SPMB 2027/2028',
+            'opens_on' => '2027-01-01',
+            'closes_on' => '2027-06-30',
+            'status' => 'active',
+            'created_at' => $now,
+            'updated_at' => $now,
+        ]);
+        $departmentId = DB::table('departments')->insertGetId([
+            'code' => 'RPL',
+            'name' => 'Rekayasa Perangkat Lunak',
+            'is_active' => true,
+            'created_at' => $now,
+            'updated_at' => $now,
+        ]);
+        $periodId = DB::table('admission_periods')->insertGetId([
+            'admission_cycle_id' => $cycleId,
+            'name' => 'Gelombang 1',
+            'opens_on' => '2027-01-01',
+            'closes_on' => '2027-03-31',
+            'status' => 'planned',
+            'created_at' => $now,
+            'updated_at' => $now,
+        ]);
+        $programId = DB::table('admission_programs')->insertGetId([
+            'admission_cycle_id' => $cycleId,
+            'department_id' => $departmentId,
+            'quota' => 36,
+            'is_active' => true,
+            'created_at' => $now,
+            'updated_at' => $now,
+        ]);
+        $pathId = DB::table('admission_paths')->insertGetId([
+            'name' => 'Reguler',
+            'is_active' => true,
+            'created_at' => $now,
+            'updated_at' => $now,
+        ]);
+        $personId = DB::table('people')->insertGetId([
+            'first_name' => 'Nadia',
+            'last_name' => 'Putri',
+            'created_at' => $now,
+            'updated_at' => $now,
+        ]);
+        $applicantId = DB::table('admission_applicants')->insertGetId([
+            'person_id' => $personId,
+            'created_at' => $now,
+            'updated_at' => $now,
+        ]);
+        DB::table('admission_applications')->insert([
+            'admission_applicant_id' => $applicantId,
+            'admission_cycle_id' => $cycleId,
+            'admission_period_id' => $periodId,
+            'admission_program_id' => $programId,
+            'admission_path_id' => $pathId,
+            'registration_number' => 'SPMB-0001',
+            'applied_on' => '2027-02-01',
+            'status' => 'submitted',
+            'created_at' => $now,
+            'updated_at' => $now,
+        ]);
+
+        $this->get(route('modules.show', 'admissions'))
+            ->assertOk()
+            ->assertSee('SPMB 2027/2028')
+            ->assertSee('Rekayasa Perangkat Lunak')
+            ->assertSee('36')
+            ->assertSee('SPMB-0001')
+            ->assertSee('Nadia Putri')
+            ->assertSee('Menunggu verifikasi');
+    }
+
+    public function test_student_affairs_internship_and_exam_dashboards_are_custom_and_keep_grouped_workspaces(): void
+    {
+        $dashboards = [
+            'student-affairs' => [
+                'dashboard' => 'Beranda Kesiswaan',
+                'empty_state' => 'Belum ada pengumuman aktif',
+                'group' => 'kehadiran-dan-izin',
+                'group_content' => 'Presensi harian siswa',
+            ],
+            'internships' => [
+                'dashboard' => 'Beranda PKL',
+                'empty_state' => 'Belum ada penempatan',
+                'group' => 'periode-dan-lokasi',
+                'group_content' => 'Periode PKL',
+            ],
+            'exams' => [
+                'dashboard' => 'Beranda Ujian',
+                'empty_state' => 'Belum ada jadwal terdekat',
+                'group' => 'bank-soal',
+                'group_content' => 'Paket bank soal',
+            ],
+        ];
+
+        foreach ($dashboards as $module => $expected) {
+            $this->get(route('modules.show', $module))
+                ->assertOk()
+                ->assertSee($expected['dashboard'])
+                ->assertSee($expected['empty_state']);
+        }
+
+        $now = now();
+        $personId = DB::table('people')->insertGetId([
+            'first_name' => 'Dewi',
+            'last_name' => 'Siswa',
+            'created_at' => $now,
+            'updated_at' => $now,
+        ]);
+        $studentId = DB::table('student_profiles')->insertGetId([
+            'person_id' => $personId,
+            'student_number' => 'S-1001',
+            'status' => 'active',
+            'created_at' => $now,
+            'updated_at' => $now,
+        ]);
+        DB::table('student_attendance_records')->insert([
+            'student_profile_id' => $studentId,
+            'recorded_on' => $now->toDateString(),
+            'status' => 'present',
+            'created_at' => $now,
+            'updated_at' => $now,
+        ]);
+        DB::table('announcements')->insert([
+            'title' => 'Informasi kegiatan siswa',
+            'content' => 'Jadwal kegiatan sekolah terbaru.',
+            'published_at' => $now,
+            'status' => 'published',
+            'created_at' => $now,
+            'updated_at' => $now,
+        ]);
+
+        $periodId = DB::table('pkl_periods')->insertGetId([
+            'name' => 'PKL Semester Genap',
+            'starts_on' => $now->toDateString(),
+            'ends_on' => $now->copy()->addMonths(3)->toDateString(),
+            'status' => 'active',
+            'created_at' => $now,
+            'updated_at' => $now,
+        ]);
+        $placeId = DB::table('pkl_places')->insertGetId([
+            'name' => 'Studio Rekayasa',
+            'is_active' => true,
+            'created_at' => $now,
+            'updated_at' => $now,
+        ]);
+        $placementId = DB::table('pkl_placements')->insertGetId([
+            'pkl_period_id' => $periodId,
+            'pkl_place_id' => $placeId,
+            'student_profile_id' => $studentId,
+            'status' => 'active',
+            'created_at' => $now,
+            'updated_at' => $now,
+        ]);
+        DB::table('pkl_journal_entries')->insert([
+            'pkl_placement_id' => $placementId,
+            'activity_date' => $now->toDateString(),
+            'title' => 'Menyusun laporan praktik',
+            'activity' => 'Menyusun catatan kegiatan.',
+            'status' => 'submitted',
+            'created_at' => $now,
+            'updated_at' => $now,
+        ]);
+        DB::table('academic_years')->insert([
+            'name' => '2026/2027',
+            'starts_on' => $now->toDateString(),
+            'ends_on' => $now->copy()->addYear()->toDateString(),
+            'status' => 'active',
+            'created_at' => $now,
+            'updated_at' => $now,
+        ]);
+
+        $this->get(route('modules.show', 'student-affairs'))
+            ->assertOk()
+            ->assertSee('Informasi kegiatan siswa')
+            ->assertSee('100%');
+        $this->get(route('modules.show', 'internships'))
+            ->assertOk()
+            ->assertSee('Menyusun laporan praktik')
+            ->assertSee('Dewi Siswa')
+            ->assertSee('Studio Rekayasa');
+        $this->get(route('modules.show', 'exams'))
+            ->assertOk()
+            ->assertSee('2026/2027');
+
+        foreach ($dashboards as $module => $expected) {
+            $this->get(route('modules.show', $module).'?group='.$expected['group'])
+                ->assertOk()
+                ->assertSee($expected['group_content'])
+                ->assertSee('group='.$expected['group']);
+        }
     }
 
     public function test_non_core_module_tabs_cover_every_registered_table(): void

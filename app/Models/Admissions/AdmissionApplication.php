@@ -48,6 +48,11 @@ class AdmissionApplication extends Model
         return $this->belongsTo(AdmissionPath::class, 'admission_path_id');
     }
 
+    public function admissionProgram(): BelongsTo
+    {
+        return $this->belongsTo(AdmissionProgram::class, 'admission_program_id');
+    }
+
     public function admissionCycle(): BelongsTo
     {
         return $this->belongsTo(AdmissionCycle::class, 'admission_cycle_id');
