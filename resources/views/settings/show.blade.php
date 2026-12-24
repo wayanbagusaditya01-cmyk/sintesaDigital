@@ -9,6 +9,7 @@
         'breadcrumbs' => $breadcrumbs,
     ])
 
+    @if ($section !== 'school-settings')
     <nav class="workspace-tabs settings-tabs" aria-label="{{ in_array($section, ['profile', 'security'], true) ? 'Pengaturan pribadi' : 'Kategori pengaturan' }}">
         @foreach ($sectionNavigation as $navigationItem)
             <a href="{{ $navigationItem['url'] }}" @if ($navigationItem['key'] === $section) aria-current="page" @endif>
@@ -16,26 +17,213 @@
             </a>
         @endforeach
     </nav>
+    @endif
 
     <div class="settings-workspace-layout">
         <div class="settings-workspace-main">
     @if ($section === 'school-settings')
-        <section class="panel settings-panel">
-            <div class="section-heading">
-                <div>
-                    <h2>Pengaturan dari aplikasi modul</h2>
-                    <p>Pengaturan yang sebelumnya tersebar pada aplikasi sekolah kini dikelola dari satu tempat.</p>
+        <section class="panel settings-panel unified-settings-section" id="settings-general">
+            <div class="section-heading"><div><h2>Umum</h2><p>Pengaturan wilayah dan tampilan waktu aplikasi.</p></div></div>
+            <form method="post" action="{{ route('settings.general.update') }}" class="module-form">
+                @csrf @method('PUT')
+                <div class="form-field">
+                    <label for="timezone">Zona waktu</label>
+                    <select id="timezone" name="timezone" required>
+                        @foreach ($timezones as $timezone)
+                            <option value="{{ $timezone }}" @selected(old('timezone', $settings['timezone'] ?? config('app.timezone')) === $timezone)>{{ $timezone }}</option>
+                        @endforeach
+                    </select>
                 </div>
-            </div>
-            <div class="settings-module-grid">
-                @foreach ($moduleSettings as $item)
-                    <a class="settings-module-card" href="{{ $item['url'] }}">
-                        <span class="settings-module-card-mark" aria-hidden="true">{{ str_pad((string) $loop->iteration, 2, '0', STR_PAD_LEFT) }}</span>
-                        <strong>{{ $item['title'] }}</strong>
-                        <small>{{ $item['description'] }}</small>
-                        <span class="settings-module-card-action">{{ $item['action'] }} <span aria-hidden="true">→</span></span>
-                    </a>
+                <div class="form-field">
+                    <label for="date_format">Format tanggal</label>
+                    <select id="date_format" name="date_format" required>
+                        @foreach (['d/m/Y' => 'Tanggal/Bulan/Tahun', 'd-m-Y' => 'Tanggal-Bulan-Tahun', 'Y-m-d' => 'Tahun-Bulan-Tanggal'] as $format => $label)
+                            <option value="{{ $format }}" @selected(old('date_format', $settings['date_format'] ?? 'd/m/Y') === $format)>{{ $label }} ({{ now()->format($format) }})</option>
+                        @endforeach
+                    </select>
+                </div>
+                <div class="module-form-actions"><x-ui.button type="submit">Simpan pengaturan umum</x-ui.button></div>
+            </form>
+        </section>
+
+        <section class="panel settings-panel unified-settings-section" id="settings-school">
+            <div class="section-heading"><div><h2>Sekolah</h2><p>Identitas dan informasi utama sekolah.</p></div></div>
+            <form method="post" action="{{ route('settings.school.update') }}" class="module-form" enctype="multipart/form-data">
+                @csrf @method('PUT')
+                <input type="hidden" name="is_active" value="1">
+                <div class="form-field"><label for="school-name">Nama sekolah</label><input id="school-name" name="name" value="{{ old('name', $profile->name) }}" required></div>
+                <div class="form-field"><label for="school-npsn">NPSN</label><input id="school-npsn" name="npsn" value="{{ old('npsn', $profile->npsn) }}"></div>
+                <div class="form-field"><label for="school-level">Jenjang pendidikan</label><input id="school-level" name="education_level" value="{{ old('education_level', $profile->education_level) }}"></div>
+                <div class="form-field"><label for="school-phone">Nomor telepon</label><input id="school-phone" name="phone" value="{{ old('phone', $profile->phone) }}"></div>
+                <div class="form-field"><label for="school-email">Email sekolah</label><input id="school-email" name="email" type="email" value="{{ old('email', $profile->email) }}"></div>
+                <div class="form-field"><label for="school-website">Situs web</label><input id="school-website" name="website" type="url" value="{{ old('website', $profile->website) }}"></div>
+                <div class="form-field"><label for="school-logo">Logo sekolah</label><input id="school-logo" name="logo" type="file" accept="image/*"></div>
+                <div class="form-field"><label for="school-address">Alamat</label><textarea id="school-address" name="address" rows="3">{{ old('address', $profile->address) }}</textarea></div>
+                <div class="form-field"><label for="principal_person_id">Kepala sekolah dari data warga sekolah</label><select id="principal_person_id" name="principal_person_id"><option value="">Tidak ditautkan</option>@foreach ($people as $person)@php($personName = collect([$person->first_name, $person->middle_name, $person->last_name])->filter()->implode(' '))<option value="{{ $person->id }}" @selected((string) old('principal_person_id', $profile->principal_person_id) === (string) $person->id)>{{ $personName }}</option>@endforeach</select></div>
+                <div class="form-field"><label for="school-principal">Nama kepala sekolah</label><input id="school-principal" name="principal_name" value="{{ old('principal_name', $profile->principal_name) }}"></div>
+                <div class="form-field"><label for="principal_nip">NIP kepala sekolah</label><input id="principal_nip" name="principal_nip" value="{{ old('principal_nip', $profile->principal_nip) }}"></div>
+                <div class="form-field"><label for="principal_email">Email kepala sekolah</label><input id="principal_email" name="principal_email" type="email" value="{{ old('principal_email', $profile->principal_email) }}"></div>
+                <div class="module-form-actions"><x-ui.button type="submit">Simpan identitas sekolah</x-ui.button></div>
+            </form>
+        </section>
+
+        <section class="panel settings-panel unified-settings-section" id="settings-access">
+            <div class="section-heading"><div><h2>Akses</h2><p>Status peran dan daftar hak akses yang diberikan.</p></div></div>
+            <div class="role-settings-list">
+                @foreach ($roles as $role)
+                    <article class="role-settings-row">
+                        <div class="role-settings-header">
+                            <div>
+                                <strong>{{ ['Administrator' => 'Admin', 'Teacher' => 'Guru', 'Student' => 'Siswa'][$role['name']] ?? $role['name'] }}</strong>
+                                @if ($role['description'])<small>{{ $role['description'] }}</small>@endif
+                            </div>
+                            @if ($role['is_protected'])
+                                <small class="role-protected">Tidak dapat dinonaktifkan</small>
+                            @else
+                                <form method="post" action="{{ route('settings.access.update', $role['id']) }}" class="role-status-form">
+                                    @csrf @method('PUT')
+                                    <input type="hidden" name="is_active" value="{{ $role['is_active'] ? '0' : '1' }}">
+                                    <button class="toggle-switch {{ $role['is_active'] ? 'is-on' : '' }}" type="submit" role="switch" aria-checked="{{ $role['is_active'] ? 'true' : 'false' }}" aria-label="Status peran {{ $role['name'] }}"><span></span></button>
+                                </form>
+                            @endif
+                        </div>
+                        @if ($role['permissions'])
+                            <ul class="role-permission-list">
+                                @foreach ($role['permissions'] as $permission)
+                                    <li>{{ $permission }}</li>
+                                @endforeach
+                            </ul>
+                        @else
+                            <small class="text-muted">Belum ada akses yang diberikan.</small>
+                        @endif
+                    </article>
                 @endforeach
+            </div>
+        </section>
+
+        <section class="panel settings-panel unified-settings-section" id="settings-modules">
+            <div class="section-heading"><div><h2>Modul</h2><p>Aktifkan modul dan kelola pengaturannya pada halaman ini.</p></div></div>
+            <div class="module-settings-list">
+                @foreach ($modules as $module)
+                    <article class="module-settings-row" id="module-status-{{ $module['key'] }}">
+                        <div class="module-settings-header">
+                            <div><strong>{{ $module['name'] }}</strong><small>{{ $module['description'] }}</small></div>
+                            @if ($module['is_core'] && $module['key'] !== 'exams')
+                                <span class="role-protected">Modul inti</span>
+                            @else
+                                <form method="post" action="{{ route('settings.modules.update', $module['key']) }}" class="role-status-form">
+                                    @csrf @method('PUT')
+                                    <input type="hidden" name="is_enabled" value="{{ $module['is_enabled'] ? '0' : '1' }}">
+                                    <button class="toggle-switch {{ $module['is_enabled'] ? 'is-on' : '' }}" type="submit" role="switch" aria-checked="{{ $module['is_enabled'] ? 'true' : 'false' }}" aria-label="Status modul {{ $module['name'] }}"><span></span></button>
+                                </form>
+                            @endif
+                        </div>
+                    </article>
+                @endforeach
+            </div>
+
+            <div class="module-settings-details">
+                <article class="module-settings-detail" id="module-attendance">
+                    <h3>Presensi</h3>
+                    <form method="post" action="{{ route('settings.attendance.update') }}" class="module-form">
+                        @csrf @method('PUT')
+                        <div class="form-field"><label for="attendance_method">Metode presensi</label><select id="attendance_method" name="attendance_method"><option value="manual" @selected(($settings['attendance_method'] ?? 'manual') === 'manual')>Pencatatan manual</option><option value="qr" @selected(($settings['attendance_method'] ?? '') === 'qr')>Kode QR</option><option value="gps" @selected(($settings['attendance_method'] ?? '') === 'gps')>Lokasi GPS</option></select></div>
+                        <div class="form-field"><label for="late_tolerance_minutes">Toleransi keterlambatan (menit)</label><input id="late_tolerance_minutes" name="late_tolerance_minutes" type="number" min="0" max="180" value="{{ old('late_tolerance_minutes', $settings['late_tolerance_minutes'] ?? 0) }}"></div>
+                        <div class="form-field"><label for="start_time">Jam mulai presensi</label><input id="start_time" name="start_time" type="time" value="{{ old('start_time', $settings['start_time'] ?? '') }}"></div>
+                        <div class="form-field"><label for="end_time">Jam akhir presensi</label><input id="end_time" name="end_time" type="time" value="{{ old('end_time', $settings['end_time'] ?? '') }}"></div>
+                        <fieldset class="settings-module-fieldset" id="work_days"><legend>Hari aktif</legend><div class="settings-day-list">@foreach ($weekDays as $day => $label)<label class="settings-day-option"><input type="checkbox" name="work_days[]" value="{{ $day }}" @checked(in_array($day, old('work_days', $settings['work_days'] ?? []), true) )><span>{{ $label }}</span></label>@endforeach</div></fieldset>
+                        <div class="form-field"><label for="correction_policy">Kebijakan koreksi</label><select id="correction_policy" name="correction_policy"><option value="admin_only" @selected(($settings['correction_policy'] ?? 'admin_only') === 'admin_only')>Hanya administrator</option><option value="request_required" @selected(($settings['correction_policy'] ?? '') === 'request_required')>Memerlukan permohonan</option><option value="same_day" @selected(($settings['correction_policy'] ?? '') === 'same_day')>Koreksi pada hari yang sama</option></select></div>
+                        <div class="form-field"><label for="radius_meters">Radius GPS (meter)</label><input id="radius_meters" name="radius_meters" type="number" min="10" max="10000" value="{{ old('radius_meters', $settings['radius_meters'] ?? '') }}"></div>
+                        <div class="form-field"><label for="latitude">Lintang (latitude)</label><input id="latitude" name="latitude" type="number" step="any" value="{{ old('latitude', $settings['latitude'] ?? '') }}"></div>
+                        <div class="form-field"><label for="longitude">Bujur (longitude)</label><input id="longitude" name="longitude" type="number" step="any" value="{{ old('longitude', $settings['longitude'] ?? '') }}"></div>
+                        <div class="module-form-actions"><x-ui.button type="submit">Simpan pengaturan presensi</x-ui.button></div>
+                    </form>
+                </article>
+
+                <article class="module-settings-detail" id="module-student-affairs">
+                    <h3>Kesiswaan</h3>
+                    <form method="post" action="{{ route('settings.student-affairs.update') }}" class="module-form">
+                        @csrf @method('PUT')
+                        <div class="form-field"><label for="location_name">Nama lokasi sekolah</label><input id="location_name" name="location_name" value="{{ old('location_name', $settings['student_attendance_location_name'] ?? $schoolName) }}" required></div>
+                        <div class="form-field"><label for="student_latitude">Latitude</label><input id="student_latitude" name="latitude" type="number" step="any" value="{{ old('latitude', $settings['student_attendance_latitude'] ?? '') }}"></div>
+                        <div class="form-field"><label for="student_longitude">Longitude</label><input id="student_longitude" name="longitude" type="number" step="any" value="{{ old('longitude', $settings['student_attendance_longitude'] ?? '') }}"></div>
+                        <div class="form-field"><label for="radius_meter">Radius presensi (meter)</label><input id="radius_meter" name="radius_meter" type="number" min="10" max="10000" value="{{ old('radius_meter', $settings['student_attendance_radius_meter'] ?? 1000) }}" required></div>
+                        <div class="form-field"><label for="check_in_start">Jam mulai presensi masuk</label><input id="check_in_start" name="check_in_start" type="time" value="{{ old('check_in_start', substr((string) ($settings['student_attendance_check_in_start'] ?? '07:05'), 0, 5)) }}" required></div>
+                        <div class="form-field"><label for="check_in_deadline">Batas tepat waktu</label><input id="check_in_deadline" name="check_in_deadline" type="time" value="{{ old('check_in_deadline', substr((string) ($settings['student_attendance_check_in_deadline'] ?? '07:05'), 0, 5)) }}" required></div>
+                        <div class="form-field"><label for="check_out_start">Jam mulai presensi pulang</label><input id="check_out_start" name="check_out_start" type="time" value="{{ old('check_out_start', substr((string) ($settings['student_attendance_check_out_start'] ?? '12:25'), 0, 5)) }}" required></div>
+                        <div class="form-field settings-toggle"><input type="hidden" name="geofence_active" value="0"><label class="switch-field" for="geofence_active"><input id="geofence_active" name="geofence_active" type="checkbox" value="1" @checked((bool) old('geofence_active', $settings['student_attendance_geofence_active'] ?? false))><span>Aktifkan validasi radius GPS</span></label></div>
+                        <div class="form-field"><label for="notes">Keterangan</label><textarea id="notes" name="notes" rows="3">{{ old('notes', $settings['student_attendance_notes'] ?? '') }}</textarea></div>
+                        <div class="module-form-actions"><x-ui.button type="submit">Simpan pengaturan Kesiswaan</x-ui.button></div>
+                    </form>
+                </article>
+
+                <article class="module-settings-detail" id="module-academics">
+                    <h3>Akademik</h3>
+                    <form method="post" action="{{ route('core.academic-period.update') }}" class="module-form">
+                        @csrf @method('PUT')
+                        <div class="form-field"><label for="active_academic_year_id">Tahun ajaran</label><select id="active_academic_year_id" name="academic_year_id"><option value="">Tidak ditentukan</option>@foreach ($academicYears as $academicYear)<option value="{{ $academicYear->id }}" @selected((string) old('academic_year_id', $activeAcademicYearId) === (string) $academicYear->id)>{{ $academicYear->name }}</option>@endforeach</select></div>
+                        <div class="form-field"><label for="active_semester_id">Semester</label><select id="active_semester_id" name="semester_id"><option value="">Tidak ditentukan</option>@foreach ($semesters as $semester)<option value="{{ $semester->id }}" @selected((string) old('semester_id', $activeSemesterId) === (string) $semester->id)>{{ $semester->academic_year_name }} · {{ $semester->name }}</option>@endforeach</select></div>
+                        <div class="module-form-actions"><x-ui.button type="submit">Simpan periode aktif</x-ui.button></div>
+                    </form>
+                </article>
+
+                <article class="module-settings-detail" id="module-admissions">
+                    <h3>SPMB / Penerimaan siswa</h3>
+                    <div class="alert alert-warning">
+                        <span class="alert-icon">!</span>
+                        <div class="alert-copy"><strong>Pengaturan melekat pada data penerimaan</strong>Pengaturan siklus, periode, jalur, program, dan kuota dikelola pada record masing-masing. Tidak ada shortcut yang akan membuka halaman lain dari pengaturan ini.</div>
+                    </div>
+                </article>
+
+                <article class="module-settings-detail" id="module-internships">
+                    <h3>PKL</h3>
+                    <div class="alert alert-warning">
+                        <span class="alert-icon">!</span>
+                        <div class="alert-copy"><strong>Pengaturan melekat pada tempat praktik</strong>Koordinat, radius GPS, hari kerja, dan jam presensi dikonfigurasi pada setiap tempat praktik. Tidak ada shortcut yang akan membuka halaman lain dari pengaturan ini.</div>
+                    </div>
+                </article>
+
+                <article class="module-settings-detail" id="module-exams">
+                    <h3>Ujian</h3>
+                    <p class="settings-module-description">Tentukan perilaku umum pelaksanaan ujian. Jadwal yang dibuat atau diperbarui akan menggunakan pilihan waktu di bawah.</p>
+                    <form method="post" action="{{ route('settings.exams.update') }}" class="module-form exam-settings-form">
+                        @csrf @method('PUT')
+                        <div class="form-field">
+                            <label for="exam_start_mode">Mulai ujian</label>
+                            <select id="exam_start_mode" name="exam_start_mode" required>
+                                <option value="jadwal" @selected(old('exam_start_mode', $settings['exam_start_mode'] ?? 'jadwal') === 'jadwal')>Otomatis berdasarkan jadwal</option>
+                                <option value="manual" @selected(old('exam_start_mode', $settings['exam_start_mode'] ?? 'jadwal') === 'manual')>Manual oleh guru/pengawas</option>
+                            </select>
+                            <small class="field-hint">Ujian dapat dimulai otomatis berdasarkan jadwal yang ditetapkan atau dimulai secara manual oleh guru/pengawas.</small>
+                            @error('exam_start_mode')<span class="field-error">{{ $message }}</span>@enderror
+                        </div>
+                        <div class="form-field">
+                            <label for="exam_end_mode">Akhiri ujian</label>
+                            <select id="exam_end_mode" name="exam_end_mode" required>
+                                <option value="jadwal" @selected(old('exam_end_mode', $settings['exam_end_mode'] ?? 'jadwal') === 'jadwal')>Otomatis berdasarkan jadwal</option>
+                                <option value="manual" @selected(old('exam_end_mode', $settings['exam_end_mode'] ?? 'jadwal') === 'manual')>Manual oleh guru/pengawas</option>
+                            </select>
+                            <small class="field-hint">Ujian dapat ditutup otomatis berdasarkan jadwal yang ditetapkan atau secara manual oleh guru/pengawas.</small>
+                            @error('exam_end_mode')<span class="field-error">{{ $message }}</span>@enderror
+                        </div>
+                        <div class="form-field">
+                            <label for="exam_countdown_mode">Mulai hitung mundur</label>
+                            <select id="exam_countdown_mode" name="exam_countdown_mode" required>
+                                <option value="siswa" @selected(old('exam_countdown_mode', $settings['exam_countdown_mode'] ?? 'jadwal') === 'siswa')>Saat siswa memulai ujian</option>
+                                <option value="jadwal" @selected(old('exam_countdown_mode', $settings['exam_countdown_mode'] ?? 'jadwal') === 'jadwal')>Saat jadwal ujian dibuka</option>
+                            </select>
+                            <small class="field-hint">Jika hitung mundur dimulai saat siswa memulai ujian, siswa dapat tetap mengerjakan setelah jadwal ujian berakhir.</small>
+                            @error('exam_countdown_mode')<span class="field-error">{{ $message }}</span>@enderror
+                        </div>
+                        <div class="form-field">
+                            <label for="exam_violation_tolerance">Jumlah toleransi pelanggaran</label>
+                            <input id="exam_violation_tolerance" name="exam_violation_tolerance" type="number" min="0" max="10" step="1" value="{{ old('exam_violation_tolerance', $settings['exam_violation_tolerance'] ?? 3) }}" required>
+                            <small class="field-hint">Masukkan angka 0–10. Nilai 0 berarti tidak ada toleransi dan siswa diblokir pada pelanggaran pertama.</small>
+                            @error('exam_violation_tolerance')<span class="field-error">{{ $message }}</span>@enderror
+                        </div>
+                        <div class="exam-settings-actions"><x-ui.button type="submit">Simpan Pengaturan Ujian</x-ui.button></div>
+                    </form>
+                </article>
             </div>
         </section>
     @elseif ($section === 'school')
@@ -554,7 +742,19 @@
                 <div class="settings-index-heading">Di halaman ini</div>
                 <nav class="settings-index-list">
                     @foreach ($settingItems as $item)
-                        <a href="#{{ $item['id'] }}">{{ $item['label'] }}</a>
+                        @if (isset($item['children']))
+                            <details class="settings-index-dropdown" open>
+                                <summary>{{ $item['label'] }}</summary>
+                                <a class="settings-index-parent" href="#{{ $item['id'] }}">{{ $item['label'] }} (umum)</a>
+                                <div class="settings-index-children">
+                                    @foreach ($item['children'] as $child)
+                                        <a href="#{{ $child['id'] }}">{{ $child['label'] }}</a>
+                                    @endforeach
+                                </div>
+                            </details>
+                        @else
+                            <a href="#{{ $item['id'] }}">{{ $item['label'] }}</a>
+                        @endif
                     @endforeach
                 </nav>
             </aside>

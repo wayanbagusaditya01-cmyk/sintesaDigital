@@ -17,6 +17,8 @@
             : null,
     ])
 
+    @include('modules.partials.record-subpages')
+
     <section class="panel module-record-panel">
         <div class="record-toolbar">
             <form class="record-search" method="get" action="{{ $resourceIndexUrl }}" role="search">

@@ -58,7 +58,7 @@ return [
         'charcoal' => [
             'name' => 'Cyber Charcoal',
             'accent' => '#64748b',
-            'accent_soft' => '#f1f5f9',
+            'accent_soft' => '#f1f5f7',
             'sidebar' => '#141416',
             'canvas' => '#f5f5f7',
             'dark_canvas' => '#171719',

@@ -51,7 +51,7 @@ class SettingsController
     ];
 
     private const SETTING_SECTIONS = [
-        'school-settings' => ['title' => 'Pengaturan sekolah dan modul', 'description' => 'Kelola preferensi tampilan dan pengaturan operasional tiap modul.'],
+        'school-settings' => ['title' => 'Pengaturan', 'description' => 'Kelola identitas sekolah, akun dan akses, serta konfigurasi aplikasi.'],
         'school' => ['title' => 'Identitas sekolah', 'description' => 'Ubah identitas dan informasi kontak sekolah.'],
         'general' => ['title' => 'Umum', 'description' => 'Atur zona waktu dan format tanggal aplikasi.'],
         'modules' => ['title' => 'Aktivasi modul', 'description' => 'Aktifkan atau nonaktifkan modul bawaan.'],
@@ -61,19 +61,36 @@ class SettingsController
         'student-affairs' => ['title' => 'Kesiswaan', 'description' => 'Atur lokasi, jadwal, dan validasi radius presensi siswa.'],
         'internships' => ['title' => 'PKL', 'description' => 'Atur periode PKL dan lokasi praktik, termasuk radius serta jadwal presensi per tempat.'],
         'academics' => ['title' => 'Akademik', 'description' => 'Tentukan periode akademik aktif dan kelola pengaturan pembelajaran.'],
-        'exams' => ['title' => 'Ujian', 'description' => 'Atur jadwal ujian, waktu pelaksanaan, visibilitas, ruang, dan publikasi nilai.'],
+        'exams' => ['title' => 'Ujian', 'description' => 'Atur cara memulai dan mengakhiri ujian, hitung mundur, serta toleransi pelanggaran.'],
         'profile' => ['title' => 'Pengaturan pribadi', 'description' => 'Ubah profil dan preferensi akun Anda.'],
         'security' => ['title' => 'Ubah kata sandi', 'description' => 'Ganti kata sandi akun Anda.'],
     ];
 
-    public function index(): RedirectResponse
+    public function index(): View|RedirectResponse
     {
-        return redirect()->route('settings.show', 'school-settings');
+        return $this->show('school-settings');
     }
 
-    public function show(string $section): View
+    public function show(string $section): View|RedirectResponse
     {
         abort_unless(isset(self::SETTING_SECTIONS[$section]), 404);
+
+        if (! in_array($section, ['school-settings', 'profile', 'security'], true)) {
+            $anchors = [
+                'school' => 'settings-school',
+                'general' => 'settings-general',
+                'modules' => 'settings-modules',
+                'access' => 'settings-access',
+                'admissions' => 'module-admissions',
+                'attendance' => 'module-attendance',
+                'student-affairs' => 'module-student-affairs',
+                'internships' => 'module-internships',
+                'academics' => 'module-academics',
+                'exams' => 'module-exams',
+            ];
+
+            return redirect()->to(route('settings.index').'#'.$anchors[$section]);
+        }
 
         $data = [
             'section' => $section,
@@ -91,7 +108,67 @@ class SettingsController
         ];
 
         if ($section === 'school-settings') {
+            $data['profile'] = SchoolProfile::query()->first() ?? new SchoolProfile;
+            $data['people'] = DB::table('people')
+                ->orderBy('first_name')
+                ->get(['id', 'first_name', 'middle_name', 'last_name']);
+            $data['settings'] = $this->settingsByKey();
+            $data['timezones'] = timezone_identifiers_list();
+            $data['modules'] = $this->moduleRows();
+            $data['weekDays'] = self::WEEK_DAYS;
+            $data['schoolName'] = SchoolProfile::query()->value('name') ?? 'Sekolah';
+            $periodSettings = DB::table('school_settings')
+                ->whereIn('setting_key', ['academic_year_id', 'semester_id'])
+                ->get(['setting_key', 'setting_value'])
+                ->mapWithKeys(fn (object $setting): array => [
+                    $setting->setting_key => json_decode($setting->setting_value, true),
+                ]);
+            $data['academicYears'] = DB::table('academic_years')
+                ->orderByDesc('starts_on')
+                ->get(['id', 'name', 'status']);
+            $data['semesters'] = DB::table('semesters')
+                ->join('academic_years', 'academic_years.id', '=', 'semesters.academic_year_id')
+                ->orderByDesc('semesters.starts_on')
+                ->get([
+                    'semesters.id',
+                    'semesters.name',
+                    'semesters.academic_year_id',
+                    'academic_years.name as academic_year_name',
+                ]);
+            $data['activeAcademicYearId'] = $periodSettings->get('academic_year_id');
+            $data['activeSemesterId'] = $periodSettings->get('semester_id');
+            $data['admissionResources'] = $this->resourceRows('admissions', [
+                'admission_cycles', 'admission_periods', 'admission_paths',
+                'admission_programs', 'admission_committee_members',
+            ]);
+            $data['internshipResources'] = $this->resourceRows('internships', [
+                'pkl_periods', 'pkl_places', 'pkl_mentors',
+            ]);
+            $data['examResources'] = $this->resourceRows('exams', [
+                'exam_schedules', 'question_packages', 'questions', 'exam_room_sessions',
+            ]);
             $data['moduleSettings'] = $this->moduleSettingsSections();
+            $data['roles'] = DB::table('roles')
+                ->orderBy('name')
+                ->get()
+                ->map(function (object $role): array {
+                    $permissions = DB::table('role_permissions')
+                        ->join('permissions', 'permissions.id', '=', 'role_permissions.permission_id')
+                        ->where('role_permissions.role_id', $role->id)
+                        ->orderBy('permissions.name')
+                        ->pluck('permissions.name')
+                        ->all();
+
+                    return [
+                        'id' => $role->id,
+                        'name' => $role->name,
+                        'description' => $role->description,
+                        'is_active' => (bool) $role->is_active,
+                        'is_protected' => in_array($role->name, ['Administrator', 'Teacher', 'Student'], true),
+                        'permissions' => $permissions,
+                    ];
+                })
+                ->all();
         } elseif ($section === 'school') {
             $data['profile'] = SchoolProfile::query()->first() ?? new SchoolProfile;
             $data['people'] = DB::table('people')
@@ -301,6 +378,27 @@ class SettingsController
         );
     }
 
+    public function updateRoleStatus(Request $request, int $role): RedirectResponse
+    {
+        $roleRecord = DB::table('roles')->where('id', $role)->first();
+        abort_unless($roleRecord, 404);
+
+        if (in_array($roleRecord->name, ['Administrator', 'Teacher', 'Student'], true)) {
+            return back()->withErrors(['is_active' => 'Peran Administrator, Guru, dan Siswa tidak dapat dinonaktifkan.']);
+        }
+
+        $values = $request->validate([
+            'is_active' => ['required', 'boolean'],
+        ], self::VALIDATION_MESSAGES);
+
+        DB::table('roles')->where('id', $role)->update([
+            'is_active' => $request->boolean('is_active'),
+            'updated_at' => now(),
+        ]);
+
+        return back()->with('success', 'Status peran berhasil diperbarui.');
+    }
+
     public function updateAttendance(Request $request): RedirectResponse
     {
         $values = $request->validate([
@@ -380,6 +478,26 @@ class SettingsController
         });
 
         return back()->with('success', 'Pengaturan presensi Kesiswaan berhasil disimpan.');
+    }
+
+    public function updateExamSettings(Request $request): RedirectResponse
+    {
+        $values = $request->validate([
+            'exam_start_mode' => ['required', Rule::in(['jadwal', 'manual'])],
+            'exam_end_mode' => ['required', Rule::in(['jadwal', 'manual'])],
+            'exam_countdown_mode' => ['required', Rule::in(['siswa', 'jadwal'])],
+            'exam_violation_tolerance' => ['required', 'integer', 'between:0,10'],
+        ], self::VALIDATION_MESSAGES);
+
+        $values['exam_violation_tolerance'] = (int) $values['exam_violation_tolerance'];
+
+        DB::transaction(function () use ($values): void {
+            foreach ($values as $key => $value) {
+                $this->saveSetting($key, $value, 'exams');
+            }
+        });
+
+        return back()->with('success', 'Pengaturan Ujian berhasil disimpan.');
     }
 
     public function updateProfile(Request $request): RedirectResponse
@@ -520,6 +638,23 @@ class SettingsController
     private function settingItems(string $section, array $data): array
     {
         return match ($section) {
+            'school-settings' => [
+                ['id' => 'settings-general', 'label' => 'Umum'],
+                ['id' => 'settings-school', 'label' => 'Sekolah'],
+                ['id' => 'settings-access', 'label' => 'Akses'],
+                [
+                    'id' => 'settings-modules',
+                    'label' => 'Modul',
+                    'children' => [
+                        ['id' => 'module-attendance', 'label' => 'Presensi'],
+                        ['id' => 'module-student-affairs', 'label' => 'Kesiswaan'],
+                        ['id' => 'module-academics', 'label' => 'Akademik'],
+                        ['id' => 'module-admissions', 'label' => 'SPMB'],
+                        ['id' => 'module-internships', 'label' => 'PKL'],
+                        ['id' => 'module-exams', 'label' => 'Ujian'],
+                    ],
+                ],
+            ],
             'school' => [
                 ['id' => 'name', 'label' => 'Nama sekolah'],
                 ['id' => 'npsn', 'label' => 'NPSN'],
@@ -640,7 +775,7 @@ class SettingsController
             ],
             [
                 'title' => 'Ujian',
-                'description' => 'Pengaturan waktu, ruang, visibilitas, dan nilai tersimpan pada tiap jadwal.',
+                'description' => 'Cara mulai dan mengakhiri ujian, hitung mundur, serta toleransi pelanggaran.',
                 'url' => route('settings.show', 'exams'),
                 'action' => 'Atur ujian',
             ],

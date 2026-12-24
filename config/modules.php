@@ -136,6 +136,10 @@ return [
                 'exam_violations' => 'Catatan pelanggaran ujian',
                 'exam_access_requests' => 'Permintaan akses ujian',
             ],
+            'internal_tables' => [
+                'exam_attempt_questions',
+                'exam_attempt_options',
+            ],
         ],
         'system' => [
             'name' => 'Sistem',
@@ -184,7 +188,7 @@ return [
         'exams' => [
             'Bank soal' => ['question_packages', 'questions', 'answer_options'],
             'Persiapan ujian' => ['exam_schedules', 'exam_classes', 'exam_question_items', 'exam_room_sessions', 'exam_room_students', 'exam_cards', 'makeup_exam_candidates', 'exam_proctors'],
-            'Pelaksanaan dan hasil' => ['exam_attempts', 'exam_attempt_questions', 'exam_attempt_options', 'exam_answers', 'exam_marked_questions', 'teacher_room_monitoring_permissions', 'exam_violations', 'exam_access_requests'],
+            'Pelaksanaan dan hasil' => ['exam_attempts', 'exam_answers', 'exam_marked_questions', 'teacher_room_monitoring_permissions', 'exam_violations', 'exam_access_requests'],
         ],
         'system' => [
             'Sesi aplikasi' => ['sessions'],

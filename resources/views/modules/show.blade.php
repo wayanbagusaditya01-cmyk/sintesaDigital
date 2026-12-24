@@ -25,37 +25,35 @@
     </nav>
 
     @if ($activeGroup)
-        <section class="panel core-group">
-            <div class="section-heading">
+        <section class="panel module-group-workspace module-group-workspace-{{ \Illuminate\Support\Str::slug($moduleKey) }}">
+            <div class="section-heading module-group-heading">
                 <div>
                     <h2>{{ $activeGroup['name'] }}</h2>
                     @if ($activeGroup['description'])
                         <p>{{ $activeGroup['description'] }}</p>
                     @endif
                 </div>
-                <span class="section-count">{{ $activeGroup['tables']->count() }}</span>
+                <span class="section-count">{{ $activeGroup['tables']->count() }} subhalaman</span>
             </div>
-            <div class="core-resource-list">
+            <div class="module-resource-grid module-resource-grid-{{ \Illuminate\Support\Str::slug($moduleKey) }}">
                 @foreach ($activeGroup['tables'] as $table)
                     <a
-                        class="core-resource-link {{ $table['available'] ? '' : 'is-unavailable' }}"
+                        class="module-resource-card {{ $table['available'] ? '' : 'is-unavailable' }}"
                         @if ($table['available'])
                             href="{{ route('modules.records.index', [$moduleKey, $table['key']]).'?group='.urlencode($activeGroupSlug) }}"
                         @else
                             aria-disabled="true"
                         @endif
                     >
-                        <span class="core-resource-copy">
+                        <span class="module-resource-card-top">
                             <strong>{{ $table['label'] }}</strong>
-                            <small>{{ $table['available'] ? number_format($table['count'], 0, ',', '.').' data' : 'Data belum tersedia' }}</small>
-                        </span>
-                        <span class="core-resource-action">
-                            @if ($table['available'])
-                                <x-ui.status-badge :status="$table['editable'] ? 'active' : 'pending'">
-                                    {{ $table['editable'] ? 'Kelola' : 'Lihat saja' }}
-                                </x-ui.status-badge>
-                            @endif
                             <span aria-hidden="true">→</span>
+                        </span>
+                        <span class="module-resource-card-meta">
+                            {{ $table['available'] ? number_format($table['count'], 0, ',', '.').' data' : 'Data belum tersedia' }}
+                        </span>
+                        <span class="module-resource-card-action">
+                            {{ $table['available'] ? ($table['editable'] ? 'Buka pengelolaan' : 'Lihat data') : 'Belum tersedia' }}
                         </span>
                     </a>
                 @endforeach

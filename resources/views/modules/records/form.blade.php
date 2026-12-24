@@ -15,6 +15,8 @@
         ],
     ])
 
+    @include('modules.partials.record-subpages')
+
     <section class="panel module-form-panel">
         @if ($errors->has('record'))
             <x-ui.alert type="error" title="Data tidak dapat disimpan">{{ $errors->first('record') }}</x-ui.alert>

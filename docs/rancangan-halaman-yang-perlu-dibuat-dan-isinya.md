@@ -57,21 +57,27 @@ daftar pendaftaran terbaru. Halaman data masih memakai workspace CRUD terpadu;
 portal publik dan workflow pendaftaran, verifikasi, serta keuangan dari aplikasi
 SPMB lama belum dipindahkan.
 
-**Status dashboard Kesiswaan, PKL, dan Ujian:** Ketiga modul kini memiliki
-beranda admin terpadu dengan ringkasan operasional, pintasan ke data terkait,
-dan tampilan kosong saat belum ada data. Kesiswaan menampilkan presensi,
-permohonan izin, serta tugas tanpa memaparkan isi konseling; PKL menampilkan
-periode, penempatan, jurnal, dan presensi; Ujian menampilkan jadwal, bank soal,
-dan permintaan akses. Workspace tabel per kelompok tetap tersedia. Portal dan
-alur multi-peran dari aplikasi lama belum dipindahkan.
+**Status implementasi UI modul:** Beranda SPMB, Ujian, PKL, Kesiswaan, dan
+Akademik memakai ringkasan operasional yang mengacu pada source masing-masing.
+Navigasi beranda menautkan subhalaman data terdaftar per area kerja tanpa
+menggandakan tabel bersama seperti profil siswa, akun, kelas, dan tahun ajaran.
+Workspace tiap area menampilkan kartu subhalaman dengan aksen per modul; daftar,
+detail, dan formulir data juga menyediakan navigasi ke halaman lain dalam alur
+yang sama.
+Menu Ujian menggunakan alur administrator dari source Ujian Online (Bank Soal,
+Kartu Asesmen, Kelola Asesmen, Pengawasan, Buka Akses, dan Rekapitulasi), bukan
+daftar tabel pendukung sebagai subhalaman. Data snapshot tetap internal.
+Akademik memiliki ringkasan jadwal, presensi, jurnal, dan piket; Kesiswaan tidak
+menampilkan isi konseling rahasia.
+Tabel snapshot soal dan pilihan ujian tetap disimpan untuk menjaga isi pengerjaan
+tetap konsisten, tetapi tidak ditampilkan sebagai subhalaman CRUD mandiri.
 
-**Status pengaturan terpadu:** Hub pengaturan kini menautkan identitas/logo
-sekolah, SPMB, Kesiswaan, PKL, Akademik, dan Ujian. Pengaturan lokasi serta
-jadwal presensi siswa dan preferensi tampilan akun dapat disimpan langsung;
-periode praktik dan jadwal ujian tetap dikonfigurasi pada masing-masing data
-tempat atau jadwal seperti di aplikasi asal. Validasi geofence belum dipakai
-oleh alur presensi terpadu karena saat ini Kesiswaan baru menyediakan CRUD
-catatan presensi, belum alur absensi berbasis lokasi.
+Ini belum berarti seluruh UI dan workflow dari kelima aplikasi lama telah
+dipindahkan. Portal peran (calon siswa, siswa, guru, BK, koordinator/pembimbing
+PKL), pendaftaran bertahap SPMB, pengerjaan ujian, presensi/scan, persetujuan,
+review, penilaian, serta laporan khusus masih perlu dipetakan dan dibangun
+sebagai subhalaman operasional. Workspace CRUD terpadu bukan pengganti alur
+tersebut; pembatasan akses tiap peran juga harus diterapkan di backend.
 
 ### 1.1.2. Halaman Utama dan Kelompok Modul Guru
 

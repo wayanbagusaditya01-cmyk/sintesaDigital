@@ -18,6 +18,8 @@
             : null,
     ])
 
+    @include('modules.partials.record-subpages')
+
     <section class="panel record-detail">
         @if (! $editable)
             <x-ui.alert type="info" title="Data hanya dapat dilihat">Data riwayat dan proses dikelola melalui alur kerja modul terkait.</x-ui.alert>

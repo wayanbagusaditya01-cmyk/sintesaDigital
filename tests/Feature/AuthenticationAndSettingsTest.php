@@ -107,13 +107,15 @@ class AuthenticationAndSettingsTest extends TestCase
         $this->actingAs($this->createAdministrator());
 
         $this->get(route('settings.index'))
-            ->assertRedirect(route('settings.show', 'school-settings'));
+            ->assertOk();
+
+        $this->get(route('settings.show', 'school-settings'))->assertOk();
 
         foreach ([
-            'school-settings', 'school', 'general', 'modules', 'access', 'admissions',
+            'school', 'general', 'modules', 'access', 'admissions',
             'attendance', 'student-affairs', 'internships', 'academics', 'exams',
         ] as $section) {
-            $this->get(route('settings.show', $section))->assertOk();
+            $this->get(route('settings.show', $section))->assertRedirect();
         }
 
         $this->get(route('profile.security'))->assertOk()->assertSee('Kata sandi saat ini');
@@ -123,17 +125,23 @@ class AuthenticationAndSettingsTest extends TestCase
             ->assertDontSee('Keamanan akun');
     }
 
-    public function test_settings_subpages_use_tabs_and_contextual_settings_navigation(): void
+    public function test_unified_settings_page_uses_right_side_navigation(): void
     {
         $this->actingAs($this->createAdministrator());
 
-        $this->get(route('settings.show', 'general'))
+        $this->get(route('settings.show', 'school-settings'))
             ->assertOk()
-            ->assertSee('Kategori pengaturan')
-            ->assertSee('aria-current="page"', false)
             ->assertSee('Pengaturan di halaman ini')
-            ->assertSee('href="#timezone"', false)
-            ->assertSee('href="#date_format"', false);
+            ->assertSee('href="#settings-general"', false)
+            ->assertSee('href="#settings-school"', false)
+            ->assertSee('href="#settings-access"', false)
+            ->assertSee('href="#settings-modules"', false)
+            ->assertSee('settings-index-dropdown', false)
+            ->assertSee('href="#module-attendance"', false)
+            ->assertSee('href="#module-admissions"', false)
+            ->assertSee('Jumlah toleransi pelanggaran')
+            ->assertSee('Simpan Pengaturan Ujian')
+            ->assertDontSee('Pengaturan melekat pada jadwal ujian');
 
         $this->get(route('profile.edit'))
             ->assertOk()
@@ -146,7 +154,7 @@ class AuthenticationAndSettingsTest extends TestCase
     {
         $this->actingAs($this->createAdministrator())
             ->withSession(['success' => 'Modul berhasil diaktifkan.'])
-            ->get(route('settings.show', 'general'))
+            ->get(route('settings.show', 'school-settings'))
             ->assertOk()
             ->assertSee('toast-region', false)
             ->assertSee('toast-success', false)
@@ -177,6 +185,32 @@ class AuthenticationAndSettingsTest extends TestCase
         ])->assertRedirect();
 
         $this->assertSame('Asia/Jakarta', SchoolSetting::query()->where('setting_key', 'timezone')->first()->setting_value);
+    }
+
+    public function test_administrators_can_save_exam_settings_and_violation_tolerance_is_bounded(): void
+    {
+        $this->actingAs($this->createAdministrator());
+
+        $this->put(route('settings.exams.update'), [
+            'exam_start_mode' => 'manual',
+            'exam_end_mode' => 'jadwal',
+            'exam_countdown_mode' => 'siswa',
+            'exam_violation_tolerance' => '0',
+        ])->assertRedirect()->assertSessionHasNoErrors();
+
+        $this->assertSame('manual', SchoolSetting::query()->where('setting_key', 'exam_start_mode')->firstOrFail()->setting_value);
+        $this->assertSame('jadwal', SchoolSetting::query()->where('setting_key', 'exam_end_mode')->firstOrFail()->setting_value);
+        $this->assertSame('siswa', SchoolSetting::query()->where('setting_key', 'exam_countdown_mode')->firstOrFail()->setting_value);
+        $this->assertSame(0, SchoolSetting::query()->where('setting_key', 'exam_violation_tolerance')->firstOrFail()->setting_value);
+
+        $this->put(route('settings.exams.update'), [
+            'exam_start_mode' => 'jadwal',
+            'exam_end_mode' => 'manual',
+            'exam_countdown_mode' => 'jadwal',
+            'exam_violation_tolerance' => '11',
+        ])->assertSessionHasErrors('exam_violation_tolerance');
+
+        $this->assertSame(0, SchoolSetting::query()->where('setting_key', 'exam_violation_tolerance')->firstOrFail()->setting_value);
     }
 
     public function test_active_academic_period_is_managed_from_core_and_must_match(): void
@@ -275,8 +309,10 @@ class AuthenticationAndSettingsTest extends TestCase
         DB::table('school_modules')->where('module_id', $examModuleId)->update(['is_enabled' => false]);
 
         $this->get(route('settings.show', 'modules'))
+            ->assertRedirect();
+
+        $this->get(route('settings.show', 'school-settings'))
             ->assertOk()
-            ->assertDontSee('id="module-core"', false)
             ->assertSee('id="module-exams"', false)
             ->assertSee('Aktifkan', false);
 
@@ -306,13 +342,12 @@ class AuthenticationAndSettingsTest extends TestCase
         $this->actingAs($this->createAdministrator())
             ->get(route('settings.show', 'school-settings'))
             ->assertOk()
-            ->assertSee('Pengaturan dari aplikasi modul')
-            ->assertSee('Preferensi tampilan')
-            ->assertSee('Identitas dan logo sekolah')
-            ->assertSee('Kesiswaan')
-            ->assertSee('PKL')
-            ->assertSee('Akademik')
-            ->assertSee('Ujian');
+            ->assertSee('Umum')
+            ->assertSee('Sekolah')
+            ->assertSee('Akses')
+            ->assertSee('Modul')
+            ->assertSee('Zona waktu')
+            ->assertSee('Identitas dan informasi utama sekolah');
     }
 
     public function test_personal_profile_preferences_and_password_are_saved(): void

@@ -12,6 +12,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
 class ModuleController
@@ -146,6 +147,10 @@ class ModuleController
     public function show(Request $request, string $module): View
     {
         $definition = $this->moduleDefinition($module);
+        if ($module === 'exams') {
+            return $this->examDashboard($definition);
+        }
+
         $groupDefinitions = config("modules.table_groups.{$module}", [
             $definition['name'] => array_keys($definition['tables']),
         ]);
@@ -286,11 +291,75 @@ class ModuleController
 
                     return $application;
                 });
+            $pendingDocumentCount = DB::table('admission_application_documents')
+                ->whereIn('status', ['submitted', 'pending', 'menunggu', 'under_review'])
+                ->count();
+            $pendingDocuments = DB::table('admission_application_documents')
+                ->join('admission_applications', 'admission_applications.id', '=', 'admission_application_documents.admission_application_id')
+                ->join('admission_applicants', 'admission_applicants.id', '=', 'admission_applications.admission_applicant_id')
+                ->join('people', 'people.id', '=', 'admission_applicants.person_id')
+                ->whereIn('admission_application_documents.status', ['submitted', 'pending', 'menunggu', 'under_review'])
+                ->orderBy('admission_application_documents.submitted_at')
+                ->orderBy('admission_application_documents.id')
+                ->limit(5)
+                ->get([
+                    'admission_application_documents.id',
+                    'admission_application_documents.document_type',
+                    'admission_application_documents.status',
+                    'admission_application_documents.submitted_at',
+                    'admission_applications.registration_number',
+                    'people.first_name',
+                    'people.middle_name',
+                    'people.last_name',
+                ])
+                ->map(function (object $document): object {
+                    $document->applicant_name = trim(implode(' ', array_filter([
+                        $document->first_name,
+                        $document->middle_name,
+                        $document->last_name,
+                    ])));
+
+                    return $document;
+                });
+            $pendingReenrollmentCount = DB::table('admission_fee_summaries')
+                ->whereIn('reenrollment_status', ['pending', 'menunggu'])
+                ->count();
+            $recentPayments = DB::table('admission_payments')
+                ->join('admission_applications', 'admission_applications.id', '=', 'admission_payments.admission_application_id')
+                ->join('admission_applicants', 'admission_applicants.id', '=', 'admission_applications.admission_applicant_id')
+                ->join('people', 'people.id', '=', 'admission_applicants.person_id')
+                ->orderByDesc('admission_payments.paid_on')
+                ->orderByDesc('admission_payments.id')
+                ->limit(5)
+                ->get([
+                    'admission_payments.id',
+                    'admission_payments.receipt_number',
+                    'admission_payments.transaction_type',
+                    'admission_payments.total_amount',
+                    'admission_payments.paid_on',
+                    'admission_applications.registration_number',
+                    'people.first_name',
+                    'people.middle_name',
+                    'people.last_name',
+                ])
+                ->map(function (object $payment): object {
+                    $payment->applicant_name = trim(implode(' ', array_filter([
+                        $payment->first_name,
+                        $payment->middle_name,
+                        $payment->last_name,
+                    ])));
+
+                    return $payment;
+                });
+            $paymentCount = DB::table('admission_payments')->count();
             $shortcuts = [
                 ['table' => 'admission_applications', 'label' => 'Data pendaftar', 'note' => 'Tinjau pendaftaran masuk', 'icon' => '01'],
                 ['table' => 'admission_cycles', 'label' => 'Siklus penerimaan', 'note' => 'Atur periode penerimaan', 'icon' => '02'],
                 ['table' => 'admission_periods', 'label' => 'Gelombang', 'note' => 'Kelola jadwal pendaftaran', 'icon' => '03'],
                 ['table' => 'admission_programs', 'label' => 'Program dan kuota', 'note' => 'Atur daya tampung', 'icon' => '04'],
+                ['table' => 'admission_application_documents', 'label' => 'Berkas verifikasi', 'note' => 'Tinjau dokumen pendaftar', 'icon' => '05'],
+                ['table' => 'admission_fee_summaries', 'label' => 'Daftar ulang dan biaya', 'note' => 'Pantau kewajiban daftar ulang', 'icon' => '06'],
+                ['table' => 'admission_payments', 'label' => 'Keuangan dan kuitansi', 'note' => 'Lihat transaksi penerimaan', 'icon' => '07'],
             ];
 
             return view('modules.admissions', [
@@ -301,212 +370,25 @@ class ModuleController
                 'latestCycle' => $latestCycle,
                 'programStats' => $programStats,
                 'recentApplications' => $recentApplications,
-                'shortcuts' => $shortcuts,
-            ]);
-        }
-
-        if ($module === 'student-affairs' && ! $request->query->has('group')) {
-            $today = now()->toDateString();
-            $totalStudents = DB::table('student_profiles')
-                ->where('status', 'active')
-                ->count();
-            $attendanceToday = DB::table('student_attendance_records')
-                ->join('student_profiles', 'student_profiles.id', '=', 'student_attendance_records.student_profile_id')
-                ->where('student_profiles.status', 'active')
-                ->whereDate('student_attendance_records.recorded_on', $today)
-                ->whereIn('student_attendance_records.status', ['present', 'late'])
-                ->distinct()
-                ->count('student_attendance_records.student_profile_id');
-            $pendingLeaves = DB::table('student_leave_requests')
-                ->where('status', 'pending')
-                ->count();
-            $processingViolations = DB::table('student_violations')
-                ->where('handling_status', 'processing')
-                ->count();
-            $activeAssignments = DB::table('student_assignments')
-                ->where('status', 'active')
-                ->count();
-            $pendingSubmissions = DB::table('student_assignment_submissions')
-                ->where('status', 'submitted')
-                ->count();
-            $attendanceRate = $totalStudents > 0
-                ? min(100, (int) round(($attendanceToday / $totalStudents) * 100))
-                : 0;
-            $announcements = DB::table('announcements')
-                ->where('status', 'published')
-                ->whereNotNull('published_at')
-                ->where('published_at', '<=', now())
-                ->where(function ($query): void {
-                    $query->whereNull('expires_at')->orWhere('expires_at', '>=', now());
-                })
-                ->orderByDesc('published_at')
-                ->limit(4)
-                ->get(['id', 'title', 'published_at']);
-            $shortcuts = [
-                ['table' => 'student_attendance_records', 'label' => 'Presensi harian', 'note' => 'Pantau catatan kehadiran', 'icon' => '01'],
-                ['table' => 'student_leave_requests', 'label' => 'Permohonan izin', 'note' => 'Tinjau permohonan masuk', 'icon' => '02'],
-                ['table' => 'student_violations', 'label' => 'Pembinaan siswa', 'note' => 'Kelola tindak lanjut', 'icon' => '03'],
-                ['table' => 'announcements', 'label' => 'Pengumuman', 'note' => 'Kelola informasi sekolah', 'icon' => '04'],
-            ];
-
-            return view('modules.student-affairs', [
-                'moduleKey' => $module,
-                'module' => $definition,
-                'stats' => [
-                    'students' => $totalStudents,
-                    'attendance' => $attendanceToday,
-                    'pendingLeaves' => $pendingLeaves,
-                    'activeAssignments' => $activeAssignments,
-                    'processingViolations' => $processingViolations,
-                    'pendingSubmissions' => $pendingSubmissions,
-                    'attendanceRate' => $attendanceRate,
-                ],
-                'announcements' => $announcements,
+                'pendingDocumentCount' => $pendingDocumentCount,
+                'pendingDocuments' => $pendingDocuments,
+                'pendingReenrollmentCount' => $pendingReenrollmentCount,
+                'recentPayments' => $recentPayments,
+                'paymentCount' => $paymentCount,
                 'shortcuts' => $shortcuts,
             ]);
         }
 
         if ($module === 'internships' && ! $request->query->has('group')) {
-            $activePlacements = DB::table('pkl_placements')
-                ->whereIn('status', ['active', 'aktif', 'Aktif']);
-            $pendingJournalStatuses = ['submitted', 'pending_review', 'menunggu', 'Menunggu'];
-            $pendingJournalCount = DB::table('pkl_journal_entries')
-                ->whereIn('status', $pendingJournalStatuses)
-                ->count();
-            $today = now()->toDateString();
-            $activePeriod = DB::table('pkl_periods')
-                ->whereIn('status', ['active', 'aktif', 'Aktif'])
-                ->orderByDesc('starts_on')
-                ->orderByDesc('id')
-                ->first();
-            $attendanceToday = DB::table('pkl_attendance_records')
-                ->whereDate('attendance_date', $today)
-                ->count();
-            $journalQueue = DB::table('pkl_journal_entries as journals')
-                ->join('pkl_placements as placements', 'placements.id', '=', 'journals.pkl_placement_id')
-                ->join('pkl_places as places', 'places.id', '=', 'placements.pkl_place_id')
-                ->join('student_profiles', 'student_profiles.id', '=', 'placements.student_profile_id')
-                ->join('people', 'people.id', '=', 'student_profiles.person_id')
-                ->whereIn('journals.status', $pendingJournalStatuses)
-                ->orderByDesc('journals.activity_date')
-                ->orderByDesc('journals.id')
-                ->limit(5)
-                ->get([
-                    'journals.id',
-                    'journals.title',
-                    'journals.activity_date',
-                    'journals.status',
-                    'places.name as place_name',
-                    'people.first_name',
-                    'people.middle_name',
-                    'people.last_name',
-                ])
-                ->map(function (object $journal): object {
-                    $journal->student_name = trim(implode(' ', array_filter([
-                        $journal->first_name,
-                        $journal->middle_name,
-                        $journal->last_name,
-                    ])));
-
-                    return $journal;
-                });
-            $recentPlacements = DB::table('pkl_placements as placements')
-                ->join('pkl_places as places', 'places.id', '=', 'placements.pkl_place_id')
-                ->join('pkl_periods as periods', 'periods.id', '=', 'placements.pkl_period_id')
-                ->join('student_profiles', 'student_profiles.id', '=', 'placements.student_profile_id')
-                ->join('people', 'people.id', '=', 'student_profiles.person_id')
-                ->orderByDesc('placements.updated_at')
-                ->orderByDesc('placements.id')
-                ->limit(5)
-                ->get([
-                    'placements.id',
-                    'placements.status',
-                    'places.name as place_name',
-                    'periods.name as period_name',
-                    'people.first_name',
-                    'people.middle_name',
-                    'people.last_name',
-                ])
-                ->map(function (object $placement): object {
-                    $placement->student_name = trim(implode(' ', array_filter([
-                        $placement->first_name,
-                        $placement->middle_name,
-                        $placement->last_name,
-                    ])));
-
-                    return $placement;
-                });
-            $shortcuts = [
-                ['table' => 'pkl_placements', 'label' => 'Penempatan siswa', 'note' => 'Kelola peserta dan lokasi', 'icon' => '01'],
-                ['table' => 'pkl_journal_entries', 'label' => 'Jurnal kegiatan', 'note' => 'Tinjau jurnal yang dikirim', 'icon' => '02'],
-                ['table' => 'pkl_periods', 'label' => 'Periode PKL', 'note' => 'Atur rentang pelaksanaan', 'icon' => '03'],
-                ['table' => 'pkl_places', 'label' => 'Tempat praktik', 'note' => 'Kelola mitra dan lokasi', 'icon' => '04'],
-            ];
-
-            return view('modules.internships', [
-                'moduleKey' => $module,
-                'module' => $definition,
-                'stats' => [
-                    'placements' => (clone $activePlacements)->count(),
-                    'pendingJournals' => $pendingJournalCount,
-                    'attendanceToday' => $attendanceToday,
-                    'activePlaces' => DB::table('pkl_places')->where('is_active', true)->count(),
-                ],
-                'activePeriod' => $activePeriod,
-                'journalQueue' => $journalQueue,
-                'recentPlacements' => $recentPlacements,
-                'shortcuts' => $shortcuts,
-            ]);
+            return $this->internshipDashboard($definition, $tableGroups);
         }
 
-        if ($module === 'exams' && ! $request->query->has('group')) {
-            $visibleStatuses = ['aktif', 'active'];
-            $activeScheduleCount = DB::table('exam_schedules')
-                ->whereIn('visibility_status', $visibleStatuses)
-                ->count();
-            $pendingAccessCount = DB::table('exam_access_requests')
-                ->where('status', 'menunggu')
-                ->count();
-            $upcomingSchedules = DB::table('exam_schedules')
-                ->join('subjects', 'subjects.id', '=', 'exam_schedules.subject_id')
-                ->whereIn('exam_schedules.visibility_status', $visibleStatuses)
-                ->where('exam_schedules.execution_status', 'belum_dimulai')
-                ->where('exam_schedules.starts_at', '>=', now())
-                ->orderBy('exam_schedules.starts_at')
-                ->limit(5)
-                ->get([
-                    'exam_schedules.id',
-                    'exam_schedules.title',
-                    'exam_schedules.exam_type',
-                    'exam_schedules.starts_at',
-                    'subjects.name as subject_name',
-                ]);
-            $activeAcademicYear = DB::table('academic_years')
-                ->where('status', 'active')
-                ->orderByDesc('starts_on')
-                ->orderByDesc('id')
-                ->first(['id', 'name', 'starts_on', 'ends_on']);
-            $shortcuts = [
-                ['table' => 'exam_schedules', 'label' => 'Jadwal ujian', 'note' => 'Atur ujian dan peserta', 'icon' => '01'],
-                ['table' => 'questions', 'label' => 'Bank soal', 'note' => 'Kelola paket dan soal', 'icon' => '02'],
-                ['table' => 'exam_access_requests', 'label' => 'Permintaan akses', 'note' => 'Tinjau permintaan siswa', 'icon' => '03'],
-                ['table' => 'exam_attempts', 'label' => 'Hasil pengerjaan', 'note' => 'Pantau pengerjaan ujian', 'icon' => '04'],
-            ];
+        if ($module === 'student-affairs' && ! $request->query->has('group')) {
+            return $this->studentAffairsDashboard($definition, $tableGroups);
+        }
 
-            return view('modules.exams', [
-                'moduleKey' => $module,
-                'module' => $definition,
-                'stats' => [
-                    'teachers' => DB::table('teacher_profiles')->where('employment_status', 'active')->count(),
-                    'students' => DB::table('student_profiles')->where('status', 'active')->count(),
-                    'activeSchedules' => $activeScheduleCount,
-                    'pendingAccess' => $pendingAccessCount,
-                    'questions' => DB::table('questions')->count(),
-                ],
-                'activeAcademicYear' => $activeAcademicYear,
-                'upcomingSchedules' => $upcomingSchedules,
-                'shortcuts' => $shortcuts,
-            ]);
+        if ($module === 'academics' && ! $request->query->has('group')) {
+            return $this->academicDashboard($definition, $tableGroups);
         }
 
         return view('modules.show', [
@@ -518,9 +400,582 @@ class ModuleController
         ]);
     }
 
+    public function examRecap(Request $request): View
+    {
+        $module = $this->moduleDefinition('exams');
+        $filters = $request->validate([
+            'exam_schedule_id' => ['nullable', 'integer', 'exists:exam_schedules,id'],
+        ]);
+        $schedules = DB::table('exam_schedules')
+            ->orderByDesc('starts_at')
+            ->get(['id', 'title']);
+        $attemptQuery = DB::table('exam_attempts')
+            ->join('exam_schedules', 'exam_schedules.id', '=', 'exam_attempts.exam_schedule_id')
+            ->join('student_enrollments', 'student_enrollments.id', '=', 'exam_attempts.student_enrollment_id')
+            ->join('student_profiles', 'student_profiles.id', '=', 'student_enrollments.student_profile_id')
+            ->join('people', 'people.id', '=', 'student_profiles.person_id')
+            ->join('subjects', 'subjects.id', '=', 'exam_schedules.subject_id')
+            ->select([
+                'exam_attempts.status',
+                'exam_attempts.started_at',
+                'exam_attempts.submitted_at',
+                'exam_attempts.final_score',
+                'exam_schedules.title',
+                'subjects.name as subject_name',
+                'student_profiles.student_number',
+                'people.first_name',
+                'people.middle_name',
+                'people.last_name',
+            ])
+            ->when(
+                isset($filters['exam_schedule_id']),
+                fn (Builder $query) => $query->where('exam_schedules.id', $filters['exam_schedule_id']),
+            )
+            ->orderByDesc('exam_attempts.updated_at')
+            ->orderByDesc('exam_attempts.id');
+        $attempts = $attemptQuery
+            ->paginate(25)
+            ->withQueryString()
+            ->through(function (object $attempt): object {
+                $attempt->student_name = trim(implode(' ', array_filter([
+                    $attempt->first_name,
+                    $attempt->middle_name,
+                    $attempt->last_name,
+                ])));
+
+                return $attempt;
+            });
+
+        return view('modules.exams.exam-recap', [
+            'moduleKey' => 'exams',
+            'module' => $module,
+            'schedules' => $schedules,
+            'attempts' => $attempts,
+            'selectedScheduleId' => $filters['exam_schedule_id'] ?? null,
+        ]);
+    }
+
+    private function examDashboard(array $module): View
+    {
+        $activeStatuses = ['active', 'aktif', 'published'];
+        $periodSettings = DB::table('school_settings')
+            ->whereIn('setting_key', ['academic_year_id', 'semester_id'])
+            ->get(['setting_key', 'setting_value'])
+            ->mapWithKeys(fn (object $setting): array => [
+                $setting->setting_key => json_decode($setting->setting_value, true),
+            ]);
+        $activeAcademicYear = $periodSettings->get('academic_year_id')
+            ? DB::table('academic_years')->where('id', $periodSettings->get('academic_year_id'))->first()
+            : DB::table('academic_years')
+                ->where('status', 'active')
+                ->orderByDesc('starts_on')
+                ->first();
+        $activeSemester = $periodSettings->get('semester_id')
+            ? DB::table('semesters')->where('id', $periodSettings->get('semester_id'))->first()
+            : null;
+        $schedules = DB::table('exam_schedules')
+            ->join('subjects', 'subjects.id', '=', 'exam_schedules.subject_id')
+            ->whereIn('exam_schedules.visibility_status', $activeStatuses)
+            ->where('exam_schedules.starts_at', '>=', now())
+            ->orderBy('exam_schedules.starts_at')
+            ->limit(5)
+            ->get([
+                'exam_schedules.id',
+                'exam_schedules.title',
+                'exam_schedules.exam_type',
+                'exam_schedules.starts_at',
+                'exam_schedules.ends_at',
+                'exam_schedules.execution_status',
+                'subjects.name as subject_name',
+            ]);
+        $pendingEssayCount = DB::table('exam_answers')
+            ->join('exam_attempt_questions', 'exam_attempt_questions.id', '=', 'exam_answers.exam_attempt_question_id')
+            ->join('exam_attempts', 'exam_attempts.id', '=', 'exam_attempt_questions.exam_attempt_id')
+            ->whereIn('exam_attempt_questions.question_type_snapshot', ['essay', 'esai', 'uraian'])
+            ->whereNotNull('exam_attempts.submitted_at')
+            ->whereNull('exam_answers.manual_score')
+            ->count();
+        $recentAttempts = DB::table('exam_attempts')
+            ->join('exam_schedules', 'exam_schedules.id', '=', 'exam_attempts.exam_schedule_id')
+            ->join('student_enrollments', 'student_enrollments.id', '=', 'exam_attempts.student_enrollment_id')
+            ->join('student_profiles', 'student_profiles.id', '=', 'student_enrollments.student_profile_id')
+            ->join('people', 'people.id', '=', 'student_profiles.person_id')
+            ->orderByDesc('exam_attempts.updated_at')
+            ->orderByDesc('exam_attempts.id')
+            ->limit(5)
+            ->get([
+                'exam_attempts.id',
+                'exam_attempts.status',
+                'exam_attempts.started_at',
+                'exam_attempts.submitted_at',
+                'exam_attempts.final_score',
+                'exam_schedules.title as exam_title',
+                'people.first_name',
+                'people.middle_name',
+                'people.last_name',
+                'student_profiles.student_number',
+            ])
+            ->map(function (object $attempt): object {
+                $attempt->student_name = trim(implode(' ', array_filter([
+                    $attempt->first_name,
+                    $attempt->middle_name,
+                    $attempt->last_name,
+                ])));
+
+                return $attempt;
+            });
+
+        return view('modules.exams.dashboard', [
+            'moduleKey' => 'exams',
+            'module' => $module,
+            'activeAcademicYear' => $activeAcademicYear,
+            'activeSemester' => $activeSemester,
+            'questionCount' => DB::table('questions')->count(),
+            'questionPackageCount' => DB::table('question_packages')->count(),
+            'studentCount' => DB::table('student_profiles')->where('status', 'active')->count(),
+            'teacherCount' => DB::table('teacher_profiles')->where('employment_status', 'active')->count(),
+            'stats' => [
+                [
+                    'label' => 'Jadwal ditampilkan',
+                    'value' => DB::table('exam_schedules')->whereIn('visibility_status', $activeStatuses)->count(),
+                    'note' => 'Jadwal ujian yang aktif',
+                    'icon' => '▣',
+                ],
+                [
+                    'label' => 'Ujian berlangsung',
+                    'value' => DB::table('exam_attempts')->whereIn('status', ['in_progress', 'berlangsung', 'started'])->count(),
+                    'note' => 'Sesi siswa yang sedang berjalan',
+                    'icon' => '◷',
+                ],
+                [
+                    'label' => 'Esai perlu dinilai',
+                    'value' => $pendingEssayCount,
+                    'note' => 'Jawaban belum diberi nilai manual',
+                    'icon' => '✎',
+                ],
+                [
+                    'label' => 'Permintaan akses',
+                    'value' => DB::table('exam_access_requests')->whereIn('status', ['menunggu', 'pending'])->count(),
+                    'note' => 'Menunggu keputusan panitia',
+                    'icon' => '⌑',
+                ],
+            ],
+            'schedules' => $schedules,
+            'recentAttempts' => $recentAttempts,
+            'shortcuts' => [
+                ['route' => 'modules.exams.schedules', 'label' => 'Jadwal ujian', 'note' => 'Atur asesmen dan peserta', 'icon' => '01'],
+                ['route' => 'modules.exams.packages', 'label' => 'Paket soal', 'note' => 'Siapkan paket asesmen', 'icon' => '02'],
+                ['route' => 'modules.exams.cards', 'label' => 'Kartu ujian', 'note' => 'Buat dan cetak token siswa', 'icon' => '03'],
+                ['route' => 'modules.exams.rooms', 'label' => 'Penempatan ruangan', 'note' => 'Atur ruang peserta ujian', 'icon' => '04'],
+                ['route' => 'modules.exams.supervision', 'label' => 'Pengawasan', 'note' => 'Atur izin guru pemantau', 'icon' => '05'],
+                ['route' => 'modules.exams.access-requests', 'label' => 'Permintaan akses', 'note' => 'Tinjau pemulihan akses', 'icon' => '06'],
+                ['route' => 'modules.exams.recap', 'label' => 'Rekapitulasi', 'note' => 'Lihat hasil dan nilai siswa', 'icon' => '07'],
+            ],
+        ]);
+    }
+
+    private function internshipDashboard(array $module, $tableGroups): View
+    {
+        $activePeriod = DB::table('pkl_periods')
+            ->whereRaw('LOWER(status) IN (?, ?)', ['active', 'aktif'])
+            ->orderByDesc('starts_on')
+            ->orderByDesc('id')
+            ->first();
+
+        $unplacedStudentsQuery = DB::table('student_profiles')
+            ->join('student_enrollments', 'student_enrollments.student_profile_id', '=', 'student_profiles.id')
+            ->where('student_profiles.status', 'active')
+            ->where('student_enrollments.status', 'active')
+            ->whereNotExists(function ($query) use ($activePeriod): void {
+                $query->selectRaw('1')
+                    ->from('pkl_placements')
+                    ->whereColumn('pkl_placements.student_profile_id', 'student_profiles.id')
+                    ->whereRaw('LOWER(pkl_placements.status) IN (?, ?)', ['active', 'aktif']);
+                if ($activePeriod) {
+                    $query->where('pkl_placements.pkl_period_id', $activePeriod->id);
+                }
+            });
+        $unplacedStudents = (clone $unplacedStudentsQuery)
+            ->distinct()
+            ->count('student_profiles.id');
+        $unplacedStudentList = (clone $unplacedStudentsQuery)
+            ->join('people', 'people.id', '=', 'student_profiles.person_id')
+            ->join('classes', 'classes.id', '=', 'student_enrollments.class_id')
+            ->orderBy('people.last_name')
+            ->orderBy('people.first_name')
+            ->limit(5)
+            ->distinct()
+            ->get([
+                'student_profiles.id',
+                'student_profiles.student_number',
+                'people.first_name',
+                'people.middle_name',
+                'people.last_name',
+                'classes.name as class_name',
+            ])
+            ->map(function (object $student): object {
+                $student->student_name = trim(implode(' ', array_filter([
+                    $student->first_name,
+                    $student->middle_name,
+                    $student->last_name,
+                ])));
+
+                return $student;
+            });
+        $activePlacementsQuery = DB::table('pkl_placements')
+            ->whereRaw('LOWER(status) IN (?, ?)', ['active', 'aktif']);
+        if ($activePeriod) {
+            $activePlacementsQuery->where('pkl_period_id', $activePeriod->id);
+        }
+        $activePlacementCount = $activePlacementsQuery->count();
+        $journalQueueQuery = DB::table('pkl_journal_entries')
+            ->join('pkl_placements', 'pkl_placements.id', '=', 'pkl_journal_entries.pkl_placement_id')
+            ->join('student_profiles', 'student_profiles.id', '=', 'pkl_placements.student_profile_id')
+            ->join('people', 'people.id', '=', 'student_profiles.person_id')
+            ->join('pkl_places', 'pkl_places.id', '=', 'pkl_placements.pkl_place_id')
+            ->whereRaw('LOWER(pkl_journal_entries.status) IN (?, ?, ?)', ['submitted', 'pending', 'menunggu']);
+        if ($activePeriod) {
+            $journalQueueQuery->where('pkl_placements.pkl_period_id', $activePeriod->id);
+        }
+        $journalQueue = $journalQueueQuery
+            ->orderBy('pkl_journal_entries.activity_date')
+            ->orderBy('pkl_journal_entries.id')
+            ->limit(5)
+            ->get([
+                'pkl_journal_entries.id',
+                'pkl_journal_entries.title',
+                'pkl_journal_entries.activity_date',
+                'pkl_journal_entries.status',
+                'people.first_name',
+                'people.middle_name',
+                'people.last_name',
+                'pkl_places.name as place_name',
+            ])
+            ->map(function (object $journal): object {
+                $journal->student_name = trim(implode(' ', array_filter([
+                    $journal->first_name,
+                    $journal->middle_name,
+                    $journal->last_name,
+                ])));
+
+                return $journal;
+            });
+        $attendanceTodayQuery = DB::table('pkl_attendance_records')
+            ->join('pkl_placements', 'pkl_placements.id', '=', 'pkl_attendance_records.pkl_placement_id')
+            ->whereDate('pkl_attendance_records.attendance_date', now()->toDateString());
+        $gradeQueueQuery = DB::table('pkl_grades')->whereNull('published_at');
+        if ($activePeriod) {
+            $attendanceTodayQuery->where('pkl_placements.pkl_period_id', $activePeriod->id);
+            $gradeQueueQuery->join('pkl_placements', 'pkl_placements.id', '=', 'pkl_grades.pkl_placement_id')
+                ->where('pkl_placements.pkl_period_id', $activePeriod->id);
+        }
+        $recentPlacements = DB::table('pkl_placements')
+            ->join('student_profiles', 'student_profiles.id', '=', 'pkl_placements.student_profile_id')
+            ->join('people', 'people.id', '=', 'student_profiles.person_id')
+            ->join('pkl_places', 'pkl_places.id', '=', 'pkl_placements.pkl_place_id')
+            ->join('pkl_periods', 'pkl_periods.id', '=', 'pkl_placements.pkl_period_id')
+            ->orderByDesc('pkl_placements.created_at')
+            ->orderByDesc('pkl_placements.id')
+            ->limit(5)
+            ->get([
+                'pkl_placements.id',
+                'pkl_placements.status',
+                'pkl_placements.starts_on',
+                'people.first_name',
+                'people.middle_name',
+                'people.last_name',
+                'pkl_places.name as place_name',
+                'pkl_periods.name as period_name',
+            ])
+            ->map(function (object $placement): object {
+                $placement->student_name = trim(implode(' ', array_filter([
+                    $placement->first_name,
+                    $placement->middle_name,
+                    $placement->last_name,
+                ])));
+
+                return $placement;
+            });
+
+        return view('modules.internships', [
+            'moduleKey' => 'internships',
+            'module' => $module,
+            'tableGroups' => $tableGroups,
+            'activePeriod' => $activePeriod,
+            'unplacedStudents' => $unplacedStudents,
+            'unplacedStudentList' => $unplacedStudentList,
+            'activePlacementCount' => $activePlacementCount,
+            'placeCount' => DB::table('pkl_places')->where('is_active', true)->count(),
+            'mentorCount' => DB::table('pkl_mentors')->where('is_active', true)->count(),
+            'pendingJournalCount' => (clone $journalQueueQuery)->count('pkl_journal_entries.id'),
+            'journalQueue' => $journalQueue,
+            'attendanceToday' => $attendanceTodayQuery->count(),
+            'gradeQueueCount' => $gradeQueueQuery->count(),
+            'recentPlacements' => $recentPlacements,
+            'shortcuts' => [
+                ['table' => 'pkl_placements', 'label' => 'Penempatan siswa', 'note' => 'Tempatkan peserta PKL', 'icon' => '01'],
+                ['table' => 'pkl_periods', 'label' => 'Periode PKL', 'note' => 'Kelola rentang kegiatan', 'icon' => '02'],
+                ['table' => 'pkl_places', 'label' => 'Tempat praktik', 'note' => 'Kelola mitra dan lokasi', 'icon' => '03'],
+                ['table' => 'pkl_journal_entries', 'label' => 'Jurnal kegiatan', 'note' => 'Tinjau jurnal siswa', 'icon' => '04'],
+            ],
+        ]);
+    }
+
+    private function studentAffairsDashboard(array $module, $tableGroups): View
+    {
+        $today = now()->toDateString();
+        $studentCount = DB::table('student_profiles')->where('status', 'active')->count();
+        $presentCount = DB::table('student_attendance_records')
+            ->whereDate('recorded_on', $today)
+            ->whereIn('status', ['present', 'late', 'hadir', 'terlambat'])
+            ->distinct()
+            ->count('student_profile_id');
+        $teacherCount = DB::table('teacher_profiles')->where('employment_status', 'active')->count();
+        $classCount = DB::table('classes')->where('status', 'active')->count();
+        $classesWithoutHomeroom = DB::table('classes')
+            ->where('status', 'active')
+            ->whereNotExists(function ($query) use ($today): void {
+                $query->selectRaw('1')
+                    ->from('homeroom_assignments')
+                    ->whereColumn('homeroom_assignments.class_id', 'classes.id')
+                    ->where('homeroom_assignments.status', 'active')
+                    ->where('homeroom_assignments.starts_on', '<=', $today)
+                    ->where(function ($query) use ($today): void {
+                        $query->whereNull('homeroom_assignments.ends_on')
+                            ->orWhere('homeroom_assignments.ends_on', '>=', $today);
+                    });
+            })
+            ->count();
+        $teachersWithoutAccount = DB::table('teacher_profiles')
+            ->where('employment_status', 'active')
+            ->whereNotExists(function ($query): void {
+                $query->selectRaw('1')
+                    ->from('users')
+                    ->whereColumn('users.person_id', 'teacher_profiles.person_id');
+            })
+            ->count();
+        $inactiveUserCount = DB::table('users')->where('is_active', false)->count();
+        $activeAssignmentCount = DB::table('student_assignments')
+            ->where('status', 'active')
+            ->where('deadline_at', '>=', now())
+            ->count();
+        $pendingLeaveCount = DB::table('student_leave_requests')
+            ->whereIn('status', ['pending', 'menunggu'])
+            ->count();
+        $pendingViolationCount = DB::table('student_violations')
+            ->whereIn('handling_status', ['processing', 'pending', 'menunggu'])
+            ->count();
+        $pendingSubmissionCount = DB::table('student_assignment_submissions')
+            ->whereIn('status', ['submitted', 'pending', 'menunggu'])
+            ->count();
+        $pendingLeaves = DB::table('student_leave_requests')
+            ->join('student_profiles', 'student_profiles.id', '=', 'student_leave_requests.student_profile_id')
+            ->join('people', 'people.id', '=', 'student_profiles.person_id')
+            ->whereIn('student_leave_requests.status', ['pending', 'menunggu'])
+            ->orderBy('student_leave_requests.starts_on')
+            ->orderBy('student_leave_requests.id')
+            ->limit(5)
+            ->get([
+                'student_leave_requests.id',
+                'student_leave_requests.leave_type',
+                'student_leave_requests.starts_on',
+                'student_leave_requests.ends_on',
+                'student_leave_requests.status',
+                'people.first_name',
+                'people.middle_name',
+                'people.last_name',
+            ])
+            ->map(function (object $request): object {
+                $request->student_name = trim(implode(' ', array_filter([
+                    $request->first_name,
+                    $request->middle_name,
+                    $request->last_name,
+                ])));
+
+                return $request;
+            });
+        $attendanceRate = $studentCount > 0
+            ? (int) round(($presentCount / $studentCount) * 100)
+            : 0;
+
+        return view('modules.student-affairs', [
+            'moduleKey' => 'student-affairs',
+            'module' => $module,
+            'tableGroups' => $tableGroups,
+            'stats' => [
+                ['label' => 'Siswa aktif', 'value' => $studentCount, 'note' => 'Profil siswa aktif', 'icon' => '♙'],
+                ['label' => 'Hadir hari ini', 'value' => $presentCount, 'note' => $attendanceRate.'% dari siswa aktif', 'icon' => '✓'],
+                ['label' => 'Izin menunggu', 'value' => $pendingLeaveCount, 'note' => 'Perlu ditinjau petugas', 'icon' => '◷'],
+                ['label' => 'Tindak lanjut kasus', 'value' => $pendingViolationCount, 'note' => 'Catatan pembinaan terbuka', 'icon' => '!'],
+            ],
+            'attendanceRate' => $attendanceRate,
+            'teacherCount' => $teacherCount,
+            'classCount' => $classCount,
+            'activeAssignmentCount' => $activeAssignmentCount,
+            'pendingSubmissionCount' => $pendingSubmissionCount,
+            'priorities' => [
+                [
+                    'label' => 'Kelas tanpa wali kelas',
+                    'count' => $classesWithoutHomeroom,
+                    'note' => 'Periksa penugasan wali kelas yang berlaku.',
+                    'module' => 'core',
+                    'table' => 'classes',
+                ],
+                [
+                    'label' => 'Guru aktif tanpa akun',
+                    'count' => $teachersWithoutAccount,
+                    'note' => 'Hubungkan akun agar guru dapat mengakses layanan.',
+                    'module' => 'core',
+                    'table' => 'teacher_profiles',
+                ],
+                [
+                    'label' => 'Akun nonaktif',
+                    'count' => $inactiveUserCount,
+                    'note' => 'Tinjau status akses akun warga sekolah.',
+                    'module' => 'core',
+                    'table' => 'users',
+                ],
+                [
+                    'label' => 'Pengumpulan menunggu penilaian',
+                    'count' => $pendingSubmissionCount,
+                    'note' => 'Tinjau tugas yang sudah dikumpulkan siswa.',
+                    'module' => 'student-affairs',
+                    'table' => 'student_assignment_submissions',
+                ],
+            ],
+            'activeAnnouncements' => DB::table('announcements')
+                ->where('status', 'published')
+                ->where(function ($query) use ($today): void {
+                    $query->whereNull('expires_at')->orWhereDate('expires_at', '>=', $today);
+                })
+                ->orderByDesc('published_at')
+                ->limit(3)
+                ->get(['id', 'title', 'published_at']),
+            'pendingLeaves' => $pendingLeaves,
+            'shortcuts' => [
+                ['table' => 'student_attendance_records', 'label' => 'Presensi siswa', 'note' => 'Pantau kehadiran harian', 'icon' => '01'],
+                ['table' => 'student_leave_requests', 'label' => 'Permohonan izin', 'note' => 'Tinjau pengajuan siswa', 'icon' => '02'],
+                ['table' => 'student_violations', 'label' => 'Pembinaan siswa', 'note' => 'Tindak lanjuti pelanggaran', 'icon' => '03'],
+                ['table' => 'student_assignments', 'label' => 'Tugas siswa', 'note' => 'Kelola tugas dan pengumpulan', 'icon' => '04'],
+            ],
+        ]);
+    }
+
+    private function academicDashboard(array $module, $tableGroups): View
+    {
+        $periodSettings = DB::table('school_settings')
+            ->whereIn('setting_key', ['academic_year_id', 'semester_id'])
+            ->get(['setting_key', 'setting_value'])
+            ->mapWithKeys(fn (object $setting): array => [
+                $setting->setting_key => json_decode($setting->setting_value, true),
+            ]);
+        $activeAcademicYear = $periodSettings->get('academic_year_id')
+            ? DB::table('academic_years')->where('id', $periodSettings->get('academic_year_id'))->first()
+            : DB::table('academic_years')
+                ->where('status', 'active')
+                ->orderByDesc('starts_on')
+                ->first();
+        $activeSemester = $periodSettings->get('semester_id')
+            ? DB::table('semesters')->where('id', $periodSettings->get('semester_id'))->first()
+            : null;
+        $today = now()->toDateString();
+        $todaySchedules = DB::table('academic_schedules')
+            ->join('subjects', 'subjects.id', '=', 'academic_schedules.subject_id')
+            ->join('classes', 'classes.id', '=', 'academic_schedules.class_id')
+            ->join('teacher_profiles', 'teacher_profiles.id', '=', 'academic_schedules.teacher_profile_id')
+            ->join('people', 'people.id', '=', 'teacher_profiles.person_id')
+            ->leftJoin('rooms', 'rooms.id', '=', 'academic_schedules.room_id')
+            ->where('academic_schedules.day_of_week', now()->dayOfWeekIso)
+            ->where('academic_schedules.status', 'active')
+            ->orderBy('academic_schedules.starts_at')
+            ->orderBy('academic_schedules.lesson_period')
+            ->limit(6)
+            ->get([
+                'academic_schedules.id',
+                'academic_schedules.starts_at',
+                'academic_schedules.ends_at',
+                'academic_schedules.time_label',
+                'academic_schedules.lesson_period',
+                'subjects.name as subject_name',
+                'classes.name as class_name',
+                'people.first_name',
+                'people.middle_name',
+                'people.last_name',
+                'rooms.name as room_name',
+            ])
+            ->map(function (object $schedule): object {
+                $schedule->teacher_name = trim(implode(' ', array_filter([
+                    $schedule->first_name,
+                    $schedule->middle_name,
+                    $schedule->last_name,
+                ])));
+
+                return $schedule;
+            });
+        $journalCount = DB::table('academic_teaching_journals')
+            ->whereDate('journal_date', $today)
+            ->count();
+        $studentAttendanceCount = DB::table('academic_student_attendance_records')
+            ->whereDate('recorded_on', $today)
+            ->count();
+        $teacherAttendanceCount = DB::table('academic_teacher_attendance_records')
+            ->whereDate('recorded_on', $today)
+            ->count();
+        $activeDutyCount = DB::table('academic_duty_rosters')
+            ->where('day_of_week', now()->dayOfWeekIso)
+            ->where('status', 'active')
+            ->count();
+        $recentJournals = DB::table('academic_teaching_journals')
+            ->join('teacher_profiles', 'teacher_profiles.id', '=', 'academic_teaching_journals.teacher_profile_id')
+            ->join('people', 'people.id', '=', 'teacher_profiles.person_id')
+            ->join('classes', 'classes.id', '=', 'academic_teaching_journals.class_id')
+            ->join('subjects', 'subjects.id', '=', 'academic_teaching_journals.subject_id')
+            ->orderByDesc('academic_teaching_journals.journal_date')
+            ->orderByDesc('academic_teaching_journals.id')
+            ->limit(5)
+            ->get([
+                'academic_teaching_journals.id',
+                'academic_teaching_journals.journal_date',
+                'academic_teaching_journals.competency_summary',
+                'classes.name as class_name',
+                'subjects.name as subject_name',
+                'people.first_name',
+                'people.middle_name',
+                'people.last_name',
+            ]);
+
+        return view('modules.academics', [
+            'moduleKey' => 'academics',
+            'module' => $module,
+            'tableGroups' => $tableGroups,
+            'activeAcademicYear' => $activeAcademicYear,
+            'activeSemester' => $activeSemester,
+            'todaySchedules' => $todaySchedules,
+            'recentJournals' => $recentJournals,
+            'stats' => [
+                ['label' => 'Jadwal hari ini', 'value' => $todaySchedules->count(), 'note' => 'Kelas dan mata pelajaran', 'icon' => '◷'],
+                ['label' => 'Presensi pembelajaran', 'value' => $studentAttendanceCount, 'note' => 'Catatan siswa hari ini', 'icon' => '✓'],
+                ['label' => 'Presensi guru', 'value' => $teacherAttendanceCount, 'note' => 'Catatan kehadiran hari ini', 'icon' => '♙'],
+                ['label' => 'Jurnal mengajar', 'value' => $journalCount, 'note' => 'Jurnal tercatat hari ini', 'icon' => '▤'],
+            ],
+            'activeDutyCount' => $activeDutyCount,
+            'shortcuts' => [
+                ['table' => 'academic_schedules', 'label' => 'Jadwal pembelajaran', 'note' => 'Kelola jadwal kelas dan guru', 'icon' => '01'],
+                ['table' => 'academic_student_attendance_records', 'label' => 'Presensi siswa', 'note' => 'Catatan kehadiran pembelajaran', 'icon' => '02'],
+                ['table' => 'academic_teacher_attendance_records', 'label' => 'Presensi guru', 'note' => 'Pantau kehadiran guru', 'icon' => '03'],
+                ['table' => 'academic_teaching_journals', 'label' => 'Jurnal mengajar', 'note' => 'Lihat pelaksanaan pembelajaran', 'icon' => '04'],
+                ['table' => 'academic_duty_rosters', 'label' => 'Piket guru', 'note' => 'Kelola jadwal piket dan pengganti', 'icon' => '05'],
+            ],
+        ]);
+    }
+
     public function records(Request $request, string $module, string $table): View
     {
         $resource = $this->resourceDefinition($module, $table);
+        if ($module === 'exams' && $table === 'questions') {
+            return $this->examQuestions($request, $resource);
+        }
+
         $workspaceGroup = $this->workspaceGroup($module, $table, $request->query('group'));
         $columns = $this->displayColumns($table);
         $primaryKey = $this->primaryKey($table);
@@ -550,14 +1005,112 @@ class ModuleController
             'records' => $records,
             'search' => $search,
             'workspaceGroup' => $workspaceGroup,
+            'groupSubpages' => $this->groupSubpages($module, $workspaceGroup, $table),
             'workspaceUrl' => $this->workspaceUrl($module, $workspaceGroup),
             'resourceIndexUrl' => $this->resourceUrl('modules.records.index', $module, $table, $workspaceGroup),
             'createUrl' => $this->resourceUrl('modules.records.create', $module, $table, $workspaceGroup),
         ]);
     }
 
+    private function examQuestions(Request $request, array $resource): View
+    {
+        $filters = $request->validate([
+            'cari' => ['nullable', 'string', 'max:100'],
+            'id_bidang' => ['nullable', 'integer', 'exists:subjects,id'],
+            'id_pembuat' => ['nullable', 'integer', 'exists:teacher_profiles,id'],
+            'tipe_soal' => ['nullable', Rule::in(['pilihan_ganda', 'esai', 'benar_salah'])],
+            'per_page' => ['nullable', Rule::in([10, 25, 50, 100])],
+        ]);
+        $perPage = (int) ($filters['per_page'] ?? 10);
+        $questionsQuery = DB::table('questions')
+            ->join('subjects', 'subjects.id', '=', 'questions.subject_id')
+            ->join('teacher_profiles', 'teacher_profiles.id', '=', 'questions.created_by')
+            ->join('people', 'people.id', '=', 'teacher_profiles.person_id')
+            ->select([
+                'questions.id',
+                'questions.content',
+                'questions.question_type',
+                'subjects.name as subject_name',
+                'people.first_name',
+                'people.middle_name',
+                'people.last_name',
+            ])
+            ->when(
+                $filters['cari'] ?? null,
+                fn (Builder $query, string $search) => $query->where('questions.content', 'like', '%'.$search.'%'),
+            )
+            ->when(
+                $filters['id_bidang'] ?? null,
+                fn (Builder $query, int $subjectId) => $query->where('questions.subject_id', $subjectId),
+            )
+            ->when(
+                $filters['id_pembuat'] ?? null,
+                fn (Builder $query, int $teacherId) => $query->where('questions.created_by', $teacherId),
+            )
+            ->when(
+                $filters['tipe_soal'] ?? null,
+                fn (Builder $query, string $type) => $query->whereIn('questions.question_type', match ($type) {
+                    'pilihan_ganda' => ['pilihan_ganda', 'multiple_choice'],
+                    'esai' => ['esai', 'essay'],
+                    'benar_salah' => ['benar_salah', 'true_false'],
+                }),
+            );
+        $questions = $questionsQuery
+            ->orderByDesc('questions.id')
+            ->paginate($perPage)
+            ->withQueryString()
+            ->through(function (object $question): object {
+                $question->teacher_name = trim(implode(' ', array_filter([
+                    $question->first_name,
+                    $question->middle_name,
+                    $question->last_name,
+                ])));
+
+                return $question;
+            });
+
+        return view('modules.exams.exam-questions', [
+            'module' => $this->moduleDefinition('exams'),
+            'moduleKey' => 'exams',
+            'resource' => $resource,
+            'questions' => $questions,
+            'subjects' => DB::table('subjects')->orderBy('name')->get(['id', 'name']),
+            'teachers' => DB::table('teacher_profiles')
+                ->join('people', 'people.id', '=', 'teacher_profiles.person_id')
+                ->orderBy('people.first_name')
+                ->get([
+                    'teacher_profiles.id',
+                    'people.first_name',
+                    'people.middle_name',
+                    'people.last_name',
+                ])
+                ->map(fn (object $teacher): object => tap($teacher, function (object $teacher): void {
+                    $teacher->name = trim(implode(' ', array_filter([
+                        $teacher->first_name,
+                        $teacher->middle_name,
+                        $teacher->last_name,
+                    ])));
+                })),
+            'filters' => $filters,
+            'hasFilters' => collect($filters)->contains(fn (mixed $value): bool => $value !== null && $value !== ''),
+            'perPage' => $perPage,
+            'stats' => [
+                'total' => DB::table('questions')->count(),
+                'multiple_choice' => DB::table('questions')->whereIn('question_type', ['pilihan_ganda', 'multiple_choice'])->count(),
+                'essay' => DB::table('questions')->whereIn('question_type', ['esai', 'essay'])->count(),
+                'true_false' => DB::table('questions')->whereIn('question_type', ['benar_salah', 'true_false'])->count(),
+            ],
+            'indexUrl' => route('modules.records.index', ['exams', 'questions']),
+            'createUrl' => route('modules.exams.questions.create'),
+            'packageUrl' => route('modules.exams.packages'),
+        ]);
+    }
+
     public function create(Request $request, string $module, string $table): View
     {
+        if ($module === 'exams' && $table === 'questions') {
+            return app(ExamPagesController::class)->questionForm();
+        }
         $resource = $this->resourceDefinition($module, $table);
         $this->ensureEditable($table);
         $workspaceGroup = $this->workspaceGroup($module, $table, $request->query('group'));
@@ -570,6 +1123,7 @@ class ModuleController
             'record' => null,
             'recordKey' => null,
             'workspaceGroup' => $workspaceGroup,
+            'groupSubpages' => $this->groupSubpages($module, $workspaceGroup, $table),
             'workspaceUrl' => $this->workspaceUrl($module, $workspaceGroup),
             'resourceIndexUrl' => $this->resourceUrl('modules.records.index', $module, $table, $workspaceGroup),
             'formAction' => $this->resourceUrl('modules.records.store', $module, $table, $workspaceGroup),
@@ -578,6 +1132,9 @@ class ModuleController
 
     public function store(Request $request, string $module, string $table): RedirectResponse
     {
+        if ($module === 'exams' && $table === 'questions') {
+            return app(ExamPagesController::class)->storeQuestion($request);
+        }
         $resource = $this->resourceDefinition($module, $table);
         $this->ensureEditable($table);
         $workspaceGroup = $this->workspaceGroup($module, $table, $request->query('group'));
@@ -606,6 +1163,9 @@ class ModuleController
 
     public function record(Request $request, string $module, string $table, string $record): View
     {
+        if ($module === 'exams' && $table === 'questions') {
+            return app(ExamPagesController::class)->showQuestion((int) $record);
+        }
         $resource = $this->resourceDefinition($module, $table);
         $workspaceGroup = $this->workspaceGroup($module, $table, $request->query('group'));
         $data = $this->findRecord($table, $record);
@@ -619,6 +1179,7 @@ class ModuleController
             'recordKey' => $record,
             'editable' => $this->isEditable($table),
             'workspaceGroup' => $workspaceGroup,
+            'groupSubpages' => $this->groupSubpages($module, $workspaceGroup, $table),
             'workspaceUrl' => $this->workspaceUrl($module, $workspaceGroup),
             'resourceIndexUrl' => $this->resourceUrl('modules.records.index', $module, $table, $workspaceGroup),
             'editUrl' => $this->resourceUrl('modules.records.edit', $module, $table, $workspaceGroup, $record),
@@ -627,6 +1188,9 @@ class ModuleController
 
     public function edit(Request $request, string $module, string $table, string $record): View
     {
+        if ($module === 'exams' && $table === 'questions') {
+            return app(ExamPagesController::class)->questionForm((int) $record);
+        }
         $resource = $this->resourceDefinition($module, $table);
         $this->ensureEditable($table);
         $workspaceGroup = $this->workspaceGroup($module, $table, $request->query('group'));
@@ -640,6 +1204,7 @@ class ModuleController
             'record' => $data,
             'recordKey' => $record,
             'workspaceGroup' => $workspaceGroup,
+            'groupSubpages' => $this->groupSubpages($module, $workspaceGroup, $table),
             'workspaceUrl' => $this->workspaceUrl($module, $workspaceGroup),
             'resourceIndexUrl' => $this->resourceUrl('modules.records.index', $module, $table, $workspaceGroup),
             'formAction' => $this->resourceUrl('modules.records.update', $module, $table, $workspaceGroup, $record),
@@ -648,6 +1213,9 @@ class ModuleController
 
     public function update(Request $request, string $module, string $table, string $record): RedirectResponse
     {
+        if ($module === 'exams' && $table === 'questions') {
+            return app(ExamPagesController::class)->updateQuestion($request, (int) $record);
+        }
         $resource = $this->resourceDefinition($module, $table);
         $this->ensureEditable($table);
         $this->findRecord($table, $record);
@@ -691,6 +1259,30 @@ class ModuleController
         }
 
         return $groupSlugs->first();
+    }
+
+    private function groupSubpages(string $module, ?string $groupSlug, string $table): array
+    {
+        $groups = config("modules.table_groups.{$module}", []);
+        $groupName = collect(array_keys($groups))
+            ->first(fn (string $name): bool => Str::slug($name) === $groupSlug);
+        $tableKeys = $groupName ? $groups[$groupName] : [];
+        $tableLabels = config("modules.domains.{$module}.tables", []);
+
+        if (! in_array($table, $tableKeys, true)) {
+            return ['name' => null, 'items' => collect()];
+        }
+
+        return [
+            'name' => $groupName,
+            'items' => collect($tableKeys)
+                ->filter(fn (string $table): bool => isset($tableLabels[$table]))
+                ->map(fn (string $table): array => [
+                    'table' => $table,
+                    'label' => $tableLabels[$table],
+                ])
+                ->values(),
+        ];
     }
 
     private function workspaceUrl(string $module, ?string $group): string
@@ -743,6 +1335,7 @@ class ModuleController
     {
         $definition = $this->moduleDefinition($module);
         abort_unless(isset($definition['tables'][$table]), 404);
+        abort_if(in_array($table, config("modules.domains.{$module}.internal_tables", []), true), 404);
         abort_unless(Schema::hasTable($table), 503, 'Struktur basis data belum tersedia. Jalankan migrasi sebelum membuka modul ini.');
 
         return [
