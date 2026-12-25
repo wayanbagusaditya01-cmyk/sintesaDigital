@@ -28,9 +28,11 @@ class DemoDataSeeder extends Seeder
         $schoolYear = $yearStart->format('Y').'/'.$yearEnd->format('Y');
         $adminId = (int) DB::table('users')->where('email', 'administrator@sintesadigital.test')->value('id');
         $teacherUserId = (int) DB::table('users')->where('email', 'teacher@sintesadigital.test')->value('id');
+        $counselorUserId = (int) DB::table('users')->where('email', 'counselor@sintesadigital.test')->value('id');
         $studentUserId = (int) DB::table('users')->where('email', 'student@sintesadigital.test')->value('id');
         $staffUserId = (int) DB::table('users')->where('email', 'staff@sintesadigital.test')->value('id');
         $guardianUserId = (int) DB::table('users')->where('email', 'guardian@sintesadigital.test')->value('id');
+        $industryMentorUserId = (int) DB::table('users')->where('email', 'industry-mentor@sintesadigital.test')->value('id');
 
         foreach (config('modules.domains') as $moduleKey => $definition) {
             if ($moduleKey === 'system') {
@@ -72,6 +74,11 @@ class DemoDataSeeder extends Seeder
             'last_name' => 'Pratama',
             'gender' => 'Perempuan',
         ]);
+        $counselorPersonId = $this->person('counselor@sintesadigital.test', [
+            'first_name' => 'Dian',
+            'last_name' => 'Konselor',
+            'gender' => 'Perempuan',
+        ]);
         $studentPersonId = $this->person('student@sintesadigital.test', [
             'first_name' => 'Nadia',
             'last_name' => 'Putri',
@@ -87,13 +94,20 @@ class DemoDataSeeder extends Seeder
             'last_name' => 'Lestari',
             'gender' => 'Perempuan',
         ]);
+        $industryMentorPersonId = $this->person('industry-mentor@sintesadigital.test', [
+            'first_name' => 'Siti',
+            'last_name' => 'Pembimbing',
+            'gender' => 'Perempuan',
+        ]);
 
         foreach ([
             [$adminId, $adminPersonId],
             [$teacherUserId, $teacherPersonId],
+            [$counselorUserId, $counselorPersonId],
             [$studentUserId, $studentPersonId],
             [$staffUserId, $staffPersonId],
             [$guardianUserId, $guardianPersonId],
+            [$industryMentorUserId, $industryMentorPersonId],
         ] as [$userId, $personId]) {
             DB::table('users')
                 ->where('id', $userId)
@@ -110,6 +124,11 @@ class DemoDataSeeder extends Seeder
             'teacher_registration_number' => 'DEMO-NRG-001',
             'employment_status' => 'active',
         ]);
+        $counselorTeacherId = $this->upsert('teacher_profiles', ['person_id' => $counselorPersonId], [
+            'employee_number' => 'DEMO-BK-001',
+            'teacher_registration_number' => 'DEMO-BK-NRG-001',
+            'employment_status' => 'active',
+        ]);
         $studentId = $this->upsert('student_profiles', ['person_id' => $studentPersonId], [
             'student_number' => 'DEMO-SIS-001',
             'national_student_number' => '9990000001',
@@ -124,11 +143,12 @@ class DemoDataSeeder extends Seeder
             'employment_status' => 'active',
         ]);
 
-        $roleIds = DB::table('roles')->whereIn('name', ['Administrator', 'Teacher', 'Student', 'Staff', 'Guardian'])
+        $roleIds = DB::table('roles')->whereIn('name', ['Administrator', 'Teacher', 'Counselor', 'Student', 'Staff', 'Guardian'])
             ->pluck('id', 'name');
         foreach ([
             [$adminId, 'Administrator'],
             [$teacherUserId, 'Teacher'],
+            [$counselorUserId, 'Counselor'],
             [$studentUserId, 'Student'],
             [$staffUserId, 'Staff'],
             [$guardianUserId, 'Guardian'],
@@ -526,7 +546,7 @@ class DemoDataSeeder extends Seeder
         ], [
             'student_enrollment_id' => $enrollmentId,
             'reported_by_user_id' => $adminId,
-            'handled_by_user_id' => $adminId,
+            'handled_by_user_id' => $counselorUserId,
             'description' => 'Catatan contoh untuk mencoba alur pembinaan.',
             'handling_status' => 'processing',
             'points_deducted' => 5,
@@ -562,8 +582,8 @@ class DemoDataSeeder extends Seeder
             'scheduled_at' => $now->copy()->addDays(2)->setTime(10, 0),
         ], [
             'student_enrollment_id' => $enrollmentId,
-            'counselor_user_id' => $adminId,
-            'counselor_teacher_profile_id' => $teacherId,
+            'counselor_user_id' => $counselorUserId,
+            'counselor_teacher_profile_id' => $counselorTeacherId,
             'service_type' => 'individual_counseling',
             'discussion_topic' => 'Topik konseling contoh dan tidak nyata.',
             'counseling_result' => 'Catatan uji rahasia.',
@@ -665,7 +685,8 @@ class DemoDataSeeder extends Seeder
             'is_active' => true,
         ]);
         $industryMentorId = $this->upsert('pkl_mentors', ['employee_number' => 'DEMO-MITRA-001'], [
-            'person_id' => $applicantPersonId,
+            'person_id' => $industryMentorPersonId,
+            'user_id' => $industryMentorUserId,
             'pkl_place_id' => $pklPlaceId,
             'mentor_type' => 'industry',
             'position' => 'Pembimbing industri',

@@ -508,6 +508,7 @@ class SettingsController
             'email' => ['required', 'email', 'max:255', Rule::unique('users', 'email')->ignore($user->id)],
             'timezone' => ['required', Rule::in(timezone_identifiers_list())],
             'date_format' => ['required', Rule::in(self::DATE_FORMATS)],
+            'language' => ['required', Rule::in(['id', 'en'])],
             'appearance_mode' => ['sometimes', 'required', Rule::in(array_keys(config('appearance.modes')))],
             'appearance_density' => ['sometimes', 'required', Rule::in(array_keys(config('appearance.densities')))],
             'appearance_theme' => ['sometimes', 'required', Rule::in(array_keys(config('appearance.themes')))],
@@ -519,7 +520,7 @@ class SettingsController
                 'email' => $values['email'],
             ]);
 
-            foreach (['timezone', 'date_format', 'appearance_mode', 'appearance_density', 'appearance_theme'] as $key) {
+            foreach (['timezone', 'date_format', 'language', 'appearance_mode', 'appearance_density', 'appearance_theme'] as $key) {
                 if (! array_key_exists($key, $values)) {
                     continue;
                 }
@@ -718,6 +719,7 @@ class SettingsController
                 ['id' => 'email', 'label' => 'Email'],
                 ['id' => 'timezone', 'label' => 'Zona waktu pribadi'],
                 ['id' => 'date_format', 'label' => 'Format tanggal pribadi'],
+                ['id' => 'language', 'label' => 'Bahasa'],
                 ['id' => 'appearance_mode', 'label' => 'Mode tampilan'],
                 ['id' => 'appearance_density', 'label' => 'Kerapatan tampilan'],
                 ['id' => 'appearance_theme', 'label' => 'Tema warna'],

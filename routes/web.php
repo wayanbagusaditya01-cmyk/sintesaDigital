@@ -3,7 +3,13 @@
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\Modules\ExamPagesController;
+use App\Http\Controllers\Modules\InternshipPagesController;
 use App\Http\Controllers\Modules\ModuleController;
+use App\Http\Controllers\Student\ExamController as StudentExamController;
+use App\Http\Controllers\Student\InternshipController as StudentInternshipController;
+use App\Http\Controllers\Student\PklNotificationController;
+use App\Http\Controllers\Teacher\ExamController as TeacherExamController;
+use App\Http\Controllers\Mentor\InternshipController as MentorInternshipController;
 use App\Http\Controllers\SettingsController;
 use Illuminate\Support\Facades\Route;
 
@@ -20,6 +26,76 @@ Route::middleware(['auth', 'user.settings'])->group(function (): void {
     Route::put('/profile', [SettingsController::class, 'updateProfile'])->name('profile.update');
     Route::get('/profile/security', [SettingsController::class, 'show'])->defaults('section', 'security')->name('profile.security');
     Route::put('/profile/security', [SettingsController::class, 'updatePassword'])->name('profile.password');
+
+    Route::middleware('pkl.manager')->prefix('modules/internships')->name('modules.internships.')->controller(InternshipPagesController::class)->group(function (): void {
+        Route::get('/', [ModuleController::class, 'internshipHome'])->name('home');
+        Route::get('/{page}/create', 'create')->whereIn('page', ['periods', 'places', 'mentors', 'placements'])->name('create');
+        Route::get('/{page}/{record}/edit', 'edit')->whereIn('page', ['periods', 'places', 'mentors', 'placements'])->whereNumber('record')->name('edit');
+        Route::post('/{page}', 'store')->whereIn('page', ['periods', 'places', 'mentors', 'placements'])->name('store');
+        Route::put('/{page}/{record}', 'update')->whereIn('page', ['periods', 'places', 'mentors', 'placements'])->whereNumber('record')->name('update');
+        Route::put('/journals/{journal}/review', 'reviewJournal')->whereNumber('journal')->name('journals.review');
+        Route::put('/grades/{placement}', 'saveGrade')->whereNumber('placement')->name('grades.save');
+        Route::post('/places/{place}/holidays', 'storeHoliday')->whereNumber('place')->name('holidays.store');
+        Route::delete('/places/{place}/holidays/{holiday}', 'deleteHoliday')->whereNumber('place')->whereNumber('holiday')->name('holidays.destroy');
+        Route::get('/attendance/{attendance}/evidence', 'downloadLeaveEvidence')->whereNumber('attendance')->name('attendance.evidence');
+        Route::get('/{page}', 'index')->whereIn('page', ['periods', 'places', 'mentors', 'placements', 'attendance', 'journals', 'grades'])->name('index');
+    });
+
+    Route::middleware(['role.profile:Student', 'module.enabled:student-affairs'])
+        ->prefix('student/affairs')->name('student.affairs.')
+        ->controller(\App\Http\Controllers\StudentAffairs\StudentController::class)
+        ->group(function (): void {
+            Route::get('/', 'dashboard')->name('dashboard');
+            Route::get('/attendance', 'attendance')->name('attendance');
+            Route::get('/schedule', 'schedule')->name('schedule');
+            Route::post('/attendance/check-in', 'checkIn')->name('attendance.check-in');
+            Route::post('/attendance/check-out', 'checkOut')->name('attendance.check-out');
+            Route::get('/leaves', 'leaves')->name('leaves');
+            Route::post('/leaves', 'storeLeave')->name('leaves.store');
+            Route::get('/leaves/{leave}/evidence', 'leaveEvidence')->whereNumber('leave')->name('leaves.evidence');
+            Route::get('/assignments', 'assignments')->name('assignments');
+            Route::post('/assignments/{assignment}/submissions', 'submitAssignment')->whereNumber('assignment')->name('assignments.submit');
+            Route::get('/assignments/{assignment}/material', 'assignmentMaterial')->whereNumber('assignment')->name('assignments.material');
+            Route::get('/guidance', 'guidance')->name('guidance');
+            Route::post('/guidance', 'requestCounseling')->name('guidance.request');
+            Route::post('/violations/{violation}/response', 'respondToViolation')->whereNumber('violation')->name('violations.response');
+            Route::get('/announcements', 'announcements')->name('announcements');
+            Route::get('/activities', 'activities')->name('activities');
+            Route::post('/announcements/{announcement}/read', 'markAnnouncementRead')->whereNumber('announcement')->name('announcements.read');
+        });
+
+    Route::middleware(['role.profile:Teacher', 'module.enabled:student-affairs'])
+        ->prefix('teacher/affairs')->name('teacher.affairs.')
+        ->controller(\App\Http\Controllers\StudentAffairs\TeacherController::class)
+        ->group(function (): void {
+            Route::get('/', 'dashboard')->name('dashboard');
+            Route::get('/attendance', 'attendance')->name('attendance');
+            Route::get('/journals', 'journals')->name('journals');
+            Route::post('/journals', 'storeJournal')->name('journals.store');
+            Route::put('/journals/{journal}', 'updateJournal')->whereNumber('journal')->name('journals.update');
+            Route::delete('/journals/{journal}', 'deleteJournal')->whereNumber('journal')->name('journals.delete');
+            Route::get('/assignments', 'assignments')->name('assignments');
+            Route::post('/assignments', 'storeAssignment')->name('assignments.store');
+            Route::get('/assignments/{assignment}/submissions', 'submissions')->whereNumber('assignment')->name('assignments.submissions');
+            Route::get('/submissions/{submission}/file', 'submissionFile')->whereNumber('submission')->name('submissions.file');
+            Route::put('/submissions/{submission}/grade', 'gradeSubmission')->whereNumber('submission')->name('submissions.grade');
+            Route::get('/violations', 'violations')->name('violations');
+            Route::post('/violations', 'storeViolation')->name('violations.store');
+        });
+
+    Route::middleware(['role.profile:Counselor', 'module.enabled:student-affairs'])
+        ->prefix('counselor/affairs')->name('counselor.affairs.')
+        ->controller(\App\Http\Controllers\StudentAffairs\CounselorController::class)
+        ->group(function (): void {
+            Route::get('/', 'dashboard')->name('dashboard');
+            Route::get('/leaves', 'leaves')->name('leaves');
+            Route::get('/leaves/{leave}/evidence', 'leaveEvidence')->whereNumber('leave')->name('leaves.evidence');
+            Route::put('/leaves/{leave}', 'reviewLeave')->whereNumber('leave')->name('leaves.review');
+            Route::get('/violations', 'violations')->name('violations');
+            Route::put('/violations/{violation}', 'updateViolation')->whereNumber('violation')->name('violations.update');
+            Route::get('/counseling', 'counseling')->name('counseling');
+            Route::put('/counseling/{session}', 'updateCounseling')->whereNumber('session')->name('counseling.update');
+        });
 
     Route::middleware('administrator')->group(function (): void {
         Route::get('/settings', [SettingsController::class, 'index'])->name('settings.index');
@@ -100,5 +176,92 @@ Route::middleware(['auth', 'user.settings'])->group(function (): void {
             });
         });
 
+    });
+
+    Route::middleware(['role.profile:Student', 'module.enabled:exams'])->prefix('student')->name('student.')->controller(StudentExamController::class)->group(function (): void {
+        Route::get('/exams', 'index')->name('exams.index');
+        Route::get('/results', 'results')->name('exams.results');
+        Route::get('/access-requests', 'accessRequests')->name('exams.access');
+        Route::post('/exams/{schedule}/start', 'start')->whereNumber('schedule')->name('exams.start');
+        Route::get('/attempts/{attempt}', 'attempt')->whereNumber('attempt')->name('exams.attempt');
+        Route::get('/attempts/{attempt}/status', 'status')->whereNumber('attempt')->name('exams.status');
+        Route::put('/attempts/{attempt}/questions/{question}/answer', 'saveAnswer')->whereNumber('attempt')->whereNumber('question')->name('exams.answers');
+        Route::put('/attempts/{attempt}/questions/{question}/mark', 'markQuestion')->whereNumber('attempt')->whereNumber('question')->name('exams.mark');
+        Route::post('/attempts/{attempt}/focus-violation', 'reportFocusViolation')->whereNumber('attempt')->name('exams.focus');
+        Route::post('/attempts/{attempt}/submit', 'submit')->whereNumber('attempt')->name('exams.submit');
+        Route::post('/access-requests', 'requestAccess')->name('exams.access.store');
+        Route::get('/results/{attempt}', 'result')->whereNumber('attempt')->name('exams.result');
+    });
+    Route::middleware(['role.profile:Student', 'module.enabled:internships'])->prefix('student/pkl')->name('student.pkl.')->controller(StudentInternshipController::class)->group(function (): void {
+        Route::get('/', 'dashboard')->name('dashboard');
+        Route::get('/penempatan', 'placement')->name('placement');
+        Route::get('/presensi', 'attendance')->name('attendance');
+        Route::post('/presensi/masuk', 'checkIn')->middleware('throttle:30,1')->name('attendance.check-in');
+        Route::post('/presensi/pulang', 'checkOut')->middleware('throttle:30,1')->name('attendance.check-out');
+        Route::post('/presensi/izin', 'leave')->middleware('throttle:30,1')->name('attendance.leave');
+        Route::get('/presensi/{attendance}/bukti', 'downloadLeaveEvidence')->whereNumber('attendance')->name('attendance.evidence');
+        Route::get('/jurnal', 'journals')->name('journals');
+        Route::post('/jurnal', 'saveJournal')->middleware('throttle:20,1')->name('journals.store');
+        Route::put('/jurnal/{journal}', 'saveJournal')->whereNumber('journal')->name('journals.update');
+        Route::delete('/jurnal/{journal}', 'deleteJournal')->whereNumber('journal')->name('journals.delete');
+        Route::get('/nilai', 'grades')->name('grades');
+        Route::get('/nilai/form', 'gradeForm')->name('grades.form');
+        Route::get('/notifikasi', [PklNotificationController::class, 'index'])->name('notifications');
+        Route::patch('/notifikasi/{notification}/baca', [PklNotificationController::class, 'read'])->whereNumber('notification')->name('notifications.read');
+        Route::post('/notifikasi/baca-semua', [PklNotificationController::class, 'readAll'])->name('notifications.read-all');
+    });
+    Route::middleware(['pkl.mentor', 'module.enabled:internships'])->prefix('mentor/pkl')->name('mentor.pkl.')->controller(MentorInternshipController::class)->group(function (): void {
+        Route::get('/', 'dashboard')->name('dashboard');
+        Route::get('/siswa', 'students')->name('students');
+        Route::get('/presensi', 'attendance')->name('attendance');
+        Route::get('/presensi/{attendance}/bukti', 'downloadLeaveEvidence')->whereNumber('attendance')->name('attendance.evidence');
+        Route::get('/jurnal', 'journals')->name('journals');
+        Route::put('/jurnal/{journal}/review', 'reviewJournal')->whereNumber('journal')->name('journals.review');
+        Route::get('/nilai', 'grades')->name('grades');
+        Route::get('/nilai/{placement}/form', 'exportGrade')->whereNumber('placement')->name('grades.export');
+        Route::post('/nilai', 'saveGrade')->name('grades.save');
+        Route::get('/jadwal', 'schedule')->name('schedule');
+        Route::put('/jadwal', 'updateSchedule')->name('schedule.update');
+        Route::post('/jadwal/libur', 'storeHoliday')->name('schedule.holidays.store');
+        Route::delete('/jadwal/libur/{holiday}', 'deleteHoliday')->whereNumber('holiday')->name('schedule.holidays.delete');
+    });
+
+    Route::middleware(['role.profile:Teacher', 'module.enabled:exams'])->prefix('teacher/exams')->name('teacher.exams.')->group(function (): void {
+        Route::controller(TeacherExamController::class)->group(function (): void {
+            Route::get('/', 'dashboard')->name('dashboard');
+            Route::get('/schedules', 'schedules')->name('schedules');
+            Route::get('/questions', 'questions')->name('questions');
+            Route::get('/monitoring', 'monitoring')->name('monitoring');
+            Route::post('/schedules/{schedule}/start', 'startSchedule')->whereNumber('schedule')->name('schedules.start');
+            Route::post('/schedules/{schedule}/stop', 'stopSchedule')->whereNumber('schedule')->name('schedules.stop');
+            Route::patch('/schedules/{schedule}/visibility', 'setScheduleVisibility')->whereNumber('schedule')->name('schedules.visibility');
+            Route::post('/attempts/{attempt}/block', 'blockAttempt')->whereNumber('attempt')->name('attempts.block');
+            Route::get('/results', 'results')->name('results');
+            Route::get('/results/export', 'exportResults')->name('results.export');
+            Route::get('/results/{attempt}', 'resultDetail')->whereNumber('attempt')->name('results.detail');
+            Route::patch('/answers/{question}/grade', 'gradeEssay')->whereNumber('question')->name('answers.grade');
+            Route::get('/access-requests', 'accessRequests')->name('access');
+            Route::put('/access-requests/{accessRequest}', 'reviewAccessRequest')->whereNumber('accessRequest')->name('access.review');
+        });
+        Route::controller(ExamPagesController::class)->group(function (): void {
+            Route::get('/questions/create', 'questionForm')->name('questions.create');
+            Route::get('/questions/template', 'downloadQuestionTemplate')->name('questions.template');
+            Route::post('/questions', 'storeQuestion')->name('questions.store');
+            Route::post('/questions/import', 'importQuestions')->name('questions.import');
+            Route::post('/questions/bulk-delete', 'bulkDeleteQuestions')->name('questions.bulk-destroy');
+            Route::get('/questions/{question}/edit', 'questionForm')->whereNumber('question')->name('questions.edit');
+            Route::put('/questions/{question}', 'updateQuestion')->whereNumber('question')->name('questions.update');
+            Route::delete('/questions/{question}', 'deleteQuestion')->whereNumber('question')->name('questions.destroy');
+            Route::get('/packages', 'questionPackages')->name('packages');
+            Route::post('/packages', 'storeQuestionPackage')->name('packages.store');
+            Route::put('/packages/{package}', 'updateQuestionPackage')->whereNumber('package')->name('packages.update');
+            Route::post('/packages/{package}/questions', 'attachPackageQuestions')->whereNumber('package')->name('packages.questions.store');
+            Route::delete('/packages/{package}/questions/{question}', 'detachPackageQuestion')->whereNumber('package')->whereNumber('question')->name('packages.questions.destroy');
+            Route::delete('/packages/{package}', 'destroyQuestionPackage')->whereNumber('package')->name('packages.destroy');
+            Route::get('/schedules/create', 'scheduleForm')->name('schedules.create');
+            Route::post('/schedules', 'storeSchedule')->name('schedules.store');
+            Route::get('/schedules/{schedule}/edit', 'scheduleForm')->whereNumber('schedule')->name('schedules.edit');
+            Route::put('/schedules/{schedule}', 'updateSchedule')->whereNumber('schedule')->name('schedules.update');
+        });
     });
 });

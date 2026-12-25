@@ -3,19 +3,29 @@
 @section('title', $resource['label'])
 
 @section('content')
-    @include('partials.page-header', [
-        'title' => $resource['label'],
-        'description' => 'Data pada modul '.$module['name'].'.',
-        'breadcrumbs' => [
-            ['label' => 'Beranda', 'url' => route('home')],
-            ['label' => 'Ruang kerja', 'url' => route('modules.index')],
-            ['label' => $module['name'], 'url' => $workspaceUrl],
-            ['label' => $resource['label']],
-        ],
-        'actions' => $resource['editable']
-            ? new \Illuminate\Support\HtmlString('<a class="button" href="'.$createUrl.'">Tambah data</a>')
-            : null,
-    ])
+    @if ($moduleKey === 'student-affairs')
+        <div class="student-affairs-admin">
+        @include('modules.partials.student-affairs-admin-header', [
+            'adminTitle' => $resource['label'],
+            'adminDescription' => 'Kelola data '.$resource['label'].' dalam alur kerja administrasi Kesiswaan.',
+            'adminEyebrow' => 'ADMINISTRASI KESISWAAN',
+            'adminActions' => $resource['editable'] ? [['label' => 'Tambah data', 'url' => $createUrl]] : [],
+        ])
+    @else
+        @include('partials.page-header', [
+            'title' => $resource['label'],
+            'description' => 'Data pada modul '.$module['name'].'.',
+            'breadcrumbs' => [
+                ['label' => 'Beranda', 'url' => route('home')],
+                ['label' => 'Ruang kerja', 'url' => route('modules.index')],
+                ['label' => $module['name'], 'url' => $workspaceUrl],
+                ['label' => $resource['label']],
+            ],
+            'actions' => $resource['editable']
+                ? new \Illuminate\Support\HtmlString('<a class="button" href="'.$createUrl.'">Tambah data</a>')
+                : null,
+        ])
+    @endif
 
     @include('modules.partials.record-subpages')
 
@@ -44,7 +54,7 @@
                         @foreach ($records as $record)
                             <tr>
                                 @foreach ($columns as $column)
-                                    @php($value = data_get($record, $column['name']))
+                                    @php($value = data_get($record, 'display_values.'.$column['name'], data_get($record, $column['name'])))
                                     <td>
                                         @if ($value === null)
                                             <span class="text-muted">—</span>
@@ -78,4 +88,7 @@
             />
         @endif
     </section>
+    @if ($moduleKey === 'student-affairs')
+        </div>
+    @endif
 @endsection

@@ -3,18 +3,30 @@
 @section('title', 'Beranda PKL')
 
 @section('content')
+    @php
+        $isCoordinator = auth()->user()->roles()->where('name', 'PklCoordinator')->where('roles.is_active', true)->exists();
+        $placementsUrl = $isCoordinator
+            ? route('modules.internships.index', 'placements')
+            : route('modules.records.index', ['internships', 'pkl_placements']);
+        $periodsUrl = $isCoordinator
+            ? route('modules.internships.index', 'periods')
+            : route('modules.records.index', ['internships', 'pkl_periods']);
+        $journalsUrl = $isCoordinator
+            ? route('modules.internships.index', 'journals')
+            : route('modules.records.index', ['internships', 'pkl_journal_entries']);
+    @endphp
     @include('partials.page-header', [
         'title' => 'Beranda PKL',
         'description' => 'Ringkasan operasional penempatan, pembimbing, jurnal, dan presensi praktik kerja lapangan.',
         'breadcrumbs' => [
             ['label' => 'Beranda', 'url' => route('home')],
-            ['label' => 'Ruang kerja', 'url' => route('modules.index')],
+            ...($isCoordinator ? [] : [['label' => 'Ruang kerja', 'url' => route('modules.index')]]),
             ['label' => 'PKL'],
         ],
-        'actions' => new \Illuminate\Support\HtmlString('<a class="button" href="'.route('modules.records.index', ['internships', 'pkl_placements']).'">Kelola penempatan</a>'),
+        'actions' => new \Illuminate\Support\HtmlString('<a class="button" href="'.$placementsUrl.'">Kelola penempatan</a>'),
     ])
 
-    @include('modules.partials.subpage-navigation', ['moduleKey' => $moduleKey, 'tableGroups' => $tableGroups])
+    @include('modules.internships.partials.navigation')
 
     <section class="domain-dashboard-hero panel internship-dashboard-hero">
         <div>
@@ -33,7 +45,7 @@
         @if ($activePeriod)
             <x-ui.status-badge status="active">Periode aktif</x-ui.status-badge>
         @else
-            <a class="domain-hero-action" href="{{ route('modules.records.index', ['internships', 'pkl_periods']) }}">
+            <a class="domain-hero-action" href="{{ $periodsUrl }}">
                 Kelola periode <span aria-hidden="true">→</span>
             </a>
         @endif
@@ -53,7 +65,7 @@
                     <h2>Prioritas penempatan</h2>
                     <p>Siswa peserta yang belum memiliki penempatan aktif{{ $activePeriod ? ' pada periode ini' : '' }}.</p>
                 </div>
-                <a class="admission-text-link" href="{{ route('modules.records.index', ['internships', 'pkl_placements']) }}">Kelola <span aria-hidden="true">→</span></a>
+                <a class="admission-text-link" href="{{ $placementsUrl }}">Kelola <span aria-hidden="true">→</span></a>
             </div>
             @if ($unplacedStudentList->isNotEmpty())
                 <div class="domain-priority-list">
@@ -61,12 +73,12 @@
                         <article class="domain-priority-row">
                             <span class="domain-priority-icon is-amber">!</span>
                             <span><strong>{{ $student->student_name !== '' ? $student->student_name : 'Siswa' }}</strong><small>{{ $student->student_number ?: 'Nomor siswa belum dicatat' }} <span aria-hidden="true">·</span> {{ $student->class_name }}</small></span>
-                            <a class="button button-secondary button-small" href="{{ route('modules.records.index', ['internships', 'pkl_placements']) }}">Tempatkan</a>
+                            <a class="button button-secondary button-small" href="{{ $placementsUrl }}">Tempatkan</a>
                         </article>
                     @endforeach
                 </div>
                 @if ($unplacedStudents > $unplacedStudentList->count())
-                    <a class="domain-more-link" href="{{ route('modules.records.index', ['internships', 'pkl_placements']) }}">Lihat {{ number_format($unplacedStudents - $unplacedStudentList->count(), 0, ',', '.') }} siswa lainnya <span aria-hidden="true">→</span></a>
+                    <a class="domain-more-link" href="{{ $placementsUrl }}">Lihat {{ number_format($unplacedStudents - $unplacedStudentList->count(), 0, ',', '.') }} siswa lainnya <span aria-hidden="true">→</span></a>
                 @endif
             @else
                 <x-ui.empty-state
@@ -106,7 +118,7 @@
             </div>
             <div class="domain-shortcut-list">
                 @foreach ($shortcuts as $shortcut)
-                    <a class="domain-shortcut" href="{{ route('modules.records.index', ['internships', $shortcut['table']]) }}">
+                    <a class="domain-shortcut" href="{{ route('modules.internships.index', $shortcut['page']) }}">
                         <span class="domain-shortcut-mark">{{ $shortcut['icon'] }}</span>
                         <span><strong>{{ $shortcut['label'] }}</strong><small>{{ $shortcut['note'] }}</small></span>
                         <span class="domain-shortcut-arrow" aria-hidden="true">→</span>
@@ -127,7 +139,7 @@
                 <h2>Jurnal menunggu tinjauan</h2>
                 <p>Kiriman terbaru yang perlu diperiksa pembimbing.</p>
             </div>
-            <a class="admission-text-link" href="{{ route('modules.records.index', ['internships', 'pkl_journal_entries']) }}">Semua jurnal <span aria-hidden="true">→</span></a>
+            <a class="admission-text-link" href="{{ $journalsUrl }}">Semua jurnal <span aria-hidden="true">→</span></a>
         </div>
         @if ($journalQueue->isNotEmpty())
             <div class="domain-schedule-list">

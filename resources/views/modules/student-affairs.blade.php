@@ -3,37 +3,25 @@
 @section('title', 'Beranda Kesiswaan')
 
 @section('content')
-    @include('partials.page-header', [
-        'title' => 'Beranda Kesiswaan',
-        'description' => 'Pantau presensi, permohonan izin, pembinaan, tugas, dan informasi siswa.',
-        'breadcrumbs' => [
-            ['label' => 'Beranda', 'url' => route('home')],
-            ['label' => 'Ruang kerja', 'url' => route('modules.index')],
-            ['label' => 'Kesiswaan'],
+    <div class="student-affairs-admin">
+    @include('modules.partials.student-affairs-admin-header', [
+        'adminTitle' => 'Beranda Kesiswaan',
+        'adminDescription' => 'Pantau presensi, permohonan izin, pembinaan, tugas, dan informasi siswa.',
+        'adminEyebrow' => 'OPERASIONAL KESISWAAN · ADMINISTRATOR',
+        'adminActions' => [
+            ['label' => 'Lihat presensi', 'url' => route('modules.records.index', ['student-affairs', 'student_attendance_records'])],
         ],
-        'actions' => new \Illuminate\Support\HtmlString('<a class="button" href="'.route('modules.records.index', ['student-affairs', 'student_attendance_records']).'">Lihat presensi</a>'),
+        'adminMetrics' => collect($stats)->map(fn (array $stat, int $index): array => [
+            'label' => $index === 1 ? 'Presensi hari ini' : $stat['label'],
+            'value' => number_format($stat['value'], 0, ',', '.'),
+            'note' => $stat['note'],
+        ])->all(),
     ])
 
-    @include('modules.partials.subpage-navigation', ['moduleKey' => $moduleKey, 'tableGroups' => $tableGroups])
-
-    <section class="domain-dashboard-hero panel student-affairs-dashboard-hero">
-        <div>
-            <span class="domain-dashboard-eyebrow">OPERASIONAL KESISWAAN</span>
-            <h2>Presensi dan tindak lanjut siswa</h2>
-            <p>Ringkasan kehadiran harian dan pekerjaan yang menunggu perhatian petugas.</p>
-        </div>
-        <div class="student-affairs-today">
-            <span>Presensi hari ini</span>
-            <strong>{{ number_format($stats[1]['value'], 0, ',', '.') }} <small>/ {{ number_format($stats[0]['value'], 0, ',', '.') }} siswa</small></strong>
-            <span>{{ now()->format(config('app.date_format', 'd/m/Y')) }}</span>
-        </div>
-    </section>
-
-    <section class="stats-grid domain-dashboard-stats" aria-label="Ringkasan kesiswaan">
-        @foreach ($stats as $stat)
-            <x-ui.stat-card :label="$stat['label']" :value="$stat['value']" :note="$stat['note']" :icon="$stat['icon']" />
-        @endforeach
-    </section>
+    @include('modules.partials.student-affairs-navigation', [
+        'moduleKey' => $moduleKey,
+        'tableGroups' => $tableGroups,
+    ])
 
     <section class="panel student-affairs-attendance-panel">
         <div class="section-heading">
@@ -153,4 +141,5 @@
             />
         @endif
     </section>
+    </div>
 @endsection

@@ -31,11 +31,12 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class ExamPagesController
 {
-    public function questionForm(?int $question = null): View
+    public function questionForm(Request $request, ?int $question = null): View
     {
+        $teacherId = $this->teacherRouteProfileId($request);
         $record = $question === null
             ? null
-            : DB::table('questions')->where('id', $question)->firstOrFail();
+            : DB::table('questions')->where('id', $question)->when($teacherId, fn (Builder $query) => $query->where('created_by', $teacherId))->firstOrFail();
         if ($record && $this->questionIsInUse($record->id)) {
             abort(409, 'Soal tidak dapat diubah setelah digunakan dalam ujian.');
         }
@@ -53,9 +54,15 @@ class ExamPagesController
             'answers' => $record
                 ? DB::table('answer_options')->where('question_id', $record->id)->orderBy('sort_order')->get()
                 : collect(),
-            'subjects' => DB::table('subjects')->orderBy('name')->get(['id', 'name']),
+            'subjects' => DB::table('subjects')
+                ->when($teacherId, fn (Builder $query) => $query->whereIn('id', DB::table('teaching_assignments')
+                    ->select('subject_id')
+                    ->where('teacher_profile_id', $teacherId)
+                    ->where('status', 'active')))
+                ->orderBy('name')->get(['id', 'name']),
             'teachers' => DB::table('teacher_profiles')
                 ->join('people', 'people.id', '=', 'teacher_profiles.person_id')
+                ->when($teacherId, fn (Builder $query) => $query->where('teacher_profiles.id', $teacherId))
                 ->orderBy('people.last_name')
                 ->orderBy('people.first_name')
                 ->get([
@@ -71,8 +78,10 @@ class ExamPagesController
                 }),
             'packages' => DB::table('question_packages')
                 ->join('subjects', 'subjects.id', '=', 'question_packages.subject_id')
+                ->when($teacherId, fn (Builder $query) => $query->where('question_packages.teacher_profile_id', $teacherId))
                 ->orderBy('question_packages.name')
                 ->get(['question_packages.id', 'question_packages.teacher_profile_id', 'question_packages.subject_id', 'question_packages.name', 'subjects.name as subject_name']),
+            'isTeacher' => $teacherId !== null,
         ]);
     }
 
@@ -83,7 +92,8 @@ class ExamPagesController
 
     public function updateQuestion(Request $request, int $question): RedirectResponse
     {
-        $record = DB::table('questions')->where('id', $question)->firstOrFail();
+        $teacherId = $this->teacherRouteProfileId($request);
+        $record = DB::table('questions')->where('id', $question)->when($teacherId, fn (Builder $query) => $query->where('created_by', $teacherId))->firstOrFail();
         abort_if($this->questionIsInUse($question), 409, 'Soal tidak dapat diubah setelah digunakan dalam ujian.');
 
         return $this->saveQuestion($request, $record);
@@ -91,6 +101,10 @@ class ExamPagesController
 
     private function saveQuestion(Request $request, ?object $existing = null): RedirectResponse
     {
+        $teacherId = $this->teacherRouteProfileId($request);
+        if ($teacherId !== null) {
+            $request->merge(['created_by' => $teacherId]);
+        }
         $data = $request->validate([
             'subject_id' => ['required', 'integer', 'exists:subjects,id'],
             'created_by' => ['required', 'integer', 'exists:teacher_profiles,id'],
@@ -107,6 +121,15 @@ class ExamPagesController
             'options.*.remove_image' => ['nullable', 'boolean'],
             'correct_option' => ['nullable', 'string', Rule::in(['A', 'B', 'C', 'D', 'E'])],
         ]);
+        if ($teacherId !== null && ! DB::table('teaching_assignments')
+            ->where('teacher_profile_id', $teacherId)
+            ->where('subject_id', $data['subject_id'])
+            ->where('status', 'active')
+            ->exists()) {
+            throw ValidationException::withMessages([
+                'subject_id' => 'Mata pelajaran tersebut bukan mata pelajaran yang Anda ampu.',
+            ]);
+        }
         if (! empty($data['question_package_id'])
             && ! DB::table('question_packages')
                 ->where('id', $data['question_package_id'])
@@ -220,7 +243,7 @@ class ExamPagesController
         }
         Storage::disk('public')->delete($obsoletePaths);
 
-        return redirect()->route('modules.records.index', ['exams', 'questions'])
+        return $this->examRedirect($request, 'questions')
             ->with('success', $existing ? 'Soal berhasil diperbarui.' : 'Soal berhasil ditambahkan.');
     }
 
@@ -248,10 +271,11 @@ class ExamPagesController
         ]);
     }
 
-    public function deleteQuestion(int $question): RedirectResponse
+    public function deleteQuestion(Request $request, int $question): RedirectResponse
     {
-        $paths = DB::transaction(function () use ($question): array|false {
-            $record = DB::table('questions')->where('id', $question)->lockForUpdate()->firstOrFail();
+        $teacherId = $this->teacherRouteProfileId($request);
+        $paths = DB::transaction(function () use ($question, $teacherId): array|false {
+            $record = DB::table('questions')->where('id', $question)->when($teacherId, fn (Builder $query) => $query->where('created_by', $teacherId))->lockForUpdate()->firstOrFail();
             if ($this->questionIsInUse($question)) {
                 return false;
             }
@@ -264,26 +288,30 @@ class ExamPagesController
             return $paths;
         });
         if ($paths === false) {
-            return redirect()->route('modules.records.index', ['exams', 'questions'])
+            return $this->examRedirect($request, 'questions')
                 ->with('error', 'Soal tidak dapat dihapus karena sudah digunakan dalam ujian atau memiliki riwayat pengerjaan.');
         }
         Storage::disk('public')->delete($paths);
 
-        return redirect()->route('modules.records.index', ['exams', 'questions'])->with('success', 'Soal berhasil dihapus.');
+        return $this->examRedirect($request, 'questions')->with('success', 'Soal berhasil dihapus.');
     }
 
     public function bulkDeleteQuestions(Request $request): RedirectResponse
     {
+        $teacherId = $this->teacherRouteProfileId($request);
         $data = $request->validate([
             'ids' => ['required', 'array', 'min:1', 'max:100'],
             'ids.*' => ['required', 'integer', 'distinct', 'exists:questions,id'],
         ]);
+        if ($teacherId !== null && DB::table('questions')->whereIn('id', $data['ids'])->where('created_by', $teacherId)->count() !== count($data['ids'])) {
+            abort(404);
+        }
         $deleted = 0;
         $failed = [];
         $paths = [];
         foreach ($data['ids'] as $questionId) {
-            $deletedPaths = DB::transaction(function () use ($questionId): array|false {
-                $question = DB::table('questions')->where('id', $questionId)->lockForUpdate()->firstOrFail();
+            $deletedPaths = DB::transaction(function () use ($questionId, $teacherId): array|false {
+                $question = DB::table('questions')->where('id', $questionId)->when($teacherId, fn (Builder $query) => $query->where('created_by', $teacherId))->lockForUpdate()->firstOrFail();
                 if ($this->questionIsInUse($questionId)) {
                     return false;
                 }
@@ -308,7 +336,7 @@ class ExamPagesController
             $message .= ' Soal yang sudah digunakan atau memiliki riwayat tidak dihapus (ID: '.implode(', ', $failed).').';
         }
 
-        return redirect()->route('modules.records.index', ['exams', 'questions'])
+        return $this->examRedirect($request, 'questions')
             ->with($failed === [] ? 'success' : 'error', $message);
     }
 
@@ -355,12 +383,25 @@ class ExamPagesController
 
     public function importQuestions(Request $request): RedirectResponse
     {
+        $teacherId = $this->teacherRouteProfileId($request);
+        if ($teacherId !== null) {
+            $request->merge(['created_by' => $teacherId]);
+        }
         $data = $request->validate([
             'subject_id' => ['required', 'integer', 'exists:subjects,id'],
             'created_by' => ['required', 'integer', 'exists:teacher_profiles,id'],
             'package_name' => ['nullable', 'string', 'max:100'],
             'import_file' => ['required', 'file', 'mimes:xlsx,xls,csv', 'max:10240'],
         ]);
+        if ($teacherId !== null && ! DB::table('teaching_assignments')
+            ->where('teacher_profile_id', $teacherId)
+            ->where('subject_id', $data['subject_id'])
+            ->where('status', 'active')
+            ->exists()) {
+            throw ValidationException::withMessages([
+                'subject_id' => 'Mata pelajaran tersebut bukan mata pelajaran yang Anda ampu.',
+            ]);
+        }
         $extension = strtolower($data['import_file']->getClientOriginalExtension());
         if ($extension === 'xlsx' && ! class_exists(\ZipArchive::class)) {
             throw ValidationException::withMessages([
@@ -558,7 +599,7 @@ class ExamPagesController
             throw $exception;
         }
 
-        return redirect()->route('modules.records.index', ['exams', 'questions'])
+        return $this->examRedirect($request, 'questions')
             ->with('success', count($rows).' soal berhasil diimpor.');
     }
 
@@ -643,6 +684,7 @@ class ExamPagesController
 
     public function questionPackages(Request $request): View
     {
+        $teacherId = $this->teacherRouteProfileId($request);
         $filters = $request->validate([
             'cari' => ['nullable', 'string', 'max:100'],
             'paket' => ['nullable', 'integer', 'exists:question_packages,id'],
@@ -662,6 +704,7 @@ class ExamPagesController
                 '=',
                 'question_packages.id',
             )
+            ->when($teacherId, fn (Builder $query) => $query->where('question_packages.teacher_profile_id', $teacherId))
             ->where('question_packages.name', 'like', '%'.($filters['cari'] ?? '').'%')
             ->orderBy('question_packages.name')
             ->get([
@@ -688,6 +731,7 @@ class ExamPagesController
                 ->join('teacher_profiles', 'teacher_profiles.id', '=', 'questions.created_by')
                 ->join('people', 'people.id', '=', 'teacher_profiles.person_id')
                 ->where('questions.question_package_id', $selectedPackage->id)
+                ->when($teacherId, fn (Builder $query) => $query->where('questions.created_by', $teacherId))
                 ->orderByDesc('questions.id')
                 ->get([
                     'questions.id',
@@ -709,6 +753,7 @@ class ExamPagesController
                 ->join('teacher_profiles', 'teacher_profiles.id', '=', 'questions.created_by')
                 ->join('people', 'people.id', '=', 'teacher_profiles.person_id')
                 ->where('questions.subject_id', $selectedPackage->subject_id)
+                ->when($teacherId, fn (Builder $query) => $query->where('questions.created_by', $teacherId))
                 ->where(function (Builder $query) use ($selectedPackage): void {
                     $query->whereNull('questions.question_package_id')
                         ->orWhere('questions.question_package_id', '!=', $selectedPackage->id);
@@ -730,14 +775,20 @@ class ExamPagesController
                 })
             : collect();
 
-        return view('modules.exams.exam-question-packages', [
+        return view($teacherId ? 'teacher.exams.packages' : 'modules.exams.exam-question-packages', [
             'packages' => $packages,
             'selectedPackage' => $selectedPackage,
             'packageQuestions' => $packageQuestions,
             'availableQuestions' => $availableQuestions,
-            'subjects' => DB::table('subjects')->orderBy('name')->get(['id', 'name']),
+            'subjects' => DB::table('subjects')
+                ->when($teacherId, fn (Builder $query) => $query->whereIn('id', DB::table('teaching_assignments')
+                    ->select('subject_id')
+                    ->where('teacher_profile_id', $teacherId)
+                    ->where('status', 'active')))
+                ->orderBy('name')->get(['id', 'name']),
             'teachers' => DB::table('teacher_profiles')
                 ->join('people', 'people.id', '=', 'teacher_profiles.person_id')
+                ->when($teacherId, fn (Builder $query) => $query->where('teacher_profiles.id', $teacherId))
                 ->orderBy('people.first_name')
                 ->get([
                     'teacher_profiles.id',
@@ -751,16 +802,28 @@ class ExamPagesController
                     return $teacher;
                 }),
             'filters' => $filters,
+            'isTeacher' => $teacherId !== null,
         ]);
     }
 
     public function storeQuestionPackage(Request $request): RedirectResponse
     {
+        $teacherId = $this->teacherRouteProfileId($request);
+        if ($teacherId !== null) {
+            $request->merge(['teacher_profile_id' => $teacherId]);
+        }
         $data = $request->validate([
             'name' => ['required', 'string', 'max:100'],
             'teacher_profile_id' => ['required', 'integer', 'exists:teacher_profiles,id'],
             'subject_id' => ['required', 'integer', 'exists:subjects,id'],
         ]);
+        if ($teacherId !== null && ! DB::table('teaching_assignments')
+            ->where('teacher_profile_id', $teacherId)
+            ->where('subject_id', $data['subject_id'])
+            ->where('status', 'active')
+            ->exists()) {
+            throw ValidationException::withMessages(['subject_id' => 'Mata pelajaran tersebut bukan mata pelajaran yang Anda ampu.']);
+        }
         $name = trim($data['name']);
         $normalizedName = Str::lower($name);
         $package = DB::table('question_packages')
@@ -782,13 +845,14 @@ class ExamPagesController
             $packageId = $package->id;
         }
 
-        return redirect()->route('modules.exams.packages', ['paket' => $packageId])
+        return $this->packageRedirect($request, $packageId)
             ->with('success', $package ? 'Paket dengan nama tersebut sudah tersedia.' : 'Paket soal berhasil dibuat.');
     }
 
     public function updateQuestionPackage(Request $request, int $package): RedirectResponse
     {
-        $current = DB::table('question_packages')->where('id', $package)->firstOrFail();
+        $teacherId = $this->teacherRouteProfileId($request);
+        $current = DB::table('question_packages')->where('id', $package)->when($teacherId, fn (Builder $query) => $query->where('teacher_profile_id', $teacherId))->firstOrFail();
         $data = $request->validate([
             'name' => ['required', 'string', 'max:100'],
         ]);
@@ -809,19 +873,21 @@ class ExamPagesController
             'updated_at' => now(),
         ]);
 
-        return redirect()->route('modules.exams.packages', ['paket' => $package])
+        return $this->packageRedirect($request, $package)
             ->with('success', 'Nama paket soal berhasil diperbarui.');
     }
 
     public function attachPackageQuestions(Request $request, int $package): RedirectResponse
     {
-        $packageRecord = DB::table('question_packages')->where('id', $package)->firstOrFail();
+        $teacherId = $this->teacherRouteProfileId($request);
+        $packageRecord = DB::table('question_packages')->where('id', $package)->when($teacherId, fn (Builder $query) => $query->where('teacher_profile_id', $teacherId))->firstOrFail();
         $data = $request->validate([
             'question_ids' => ['required', 'array', 'min:1', 'max:500'],
             'question_ids.*' => ['required', 'integer', 'distinct', 'exists:questions,id'],
         ]);
         $matchingQuestions = DB::table('questions')
             ->where('subject_id', $packageRecord->subject_id)
+            ->when($teacherId, fn (Builder $query) => $query->where('created_by', $teacherId))
             ->whereIn('id', $data['question_ids'])
             ->count();
 
@@ -838,26 +904,30 @@ class ExamPagesController
             ]);
         });
 
-        return redirect()->route('modules.exams.packages', ['paket' => $package])
+        return $this->packageRedirect($request, $package)
             ->with('success', count($data['question_ids']).' soal berhasil ditambahkan ke paket.');
     }
 
-    public function detachPackageQuestion(int $package, int $question): RedirectResponse
+    public function detachPackageQuestion(Request $request, int $package, int $question): RedirectResponse
     {
+        $teacherId = $this->teacherRouteProfileId($request);
+        DB::table('question_packages')->where('id', $package)->when($teacherId, fn (Builder $query) => $query->where('teacher_profile_id', $teacherId))->firstOrFail();
         $affected = DB::table('questions')
             ->where('id', $question)
             ->where('question_package_id', $package)
+            ->when($teacherId, fn (Builder $query) => $query->where('created_by', $teacherId))
             ->update(['question_package_id' => null, 'updated_at' => now()]);
         abort_unless($affected === 1, 404);
 
-        return redirect()->route('modules.exams.packages', ['paket' => $package])
+        return $this->packageRedirect($request, $package)
             ->with('success', 'Soal dikeluarkan dari paket dan tetap tersimpan di Bank Soal.');
     }
 
-    public function destroyQuestionPackage(int $package): RedirectResponse
+    public function destroyQuestionPackage(Request $request, int $package): RedirectResponse
     {
-        DB::transaction(function () use ($package): void {
-            DB::table('question_packages')->where('id', $package)->firstOrFail();
+        $teacherId = $this->teacherRouteProfileId($request);
+        DB::transaction(function () use ($package, $teacherId): void {
+            DB::table('question_packages')->where('id', $package)->when($teacherId, fn (Builder $query) => $query->where('teacher_profile_id', $teacherId))->firstOrFail();
             DB::table('questions')->where('question_package_id', $package)->update([
                 'question_package_id' => null,
                 'updated_at' => now(),
@@ -865,25 +935,29 @@ class ExamPagesController
             DB::table('question_packages')->where('id', $package)->delete();
         });
 
-        return redirect()->route('modules.exams.packages')
+        return $this->packageRedirect($request)
             ->with('success', 'Paket soal dihapus. Soal tetap tersimpan di Bank Soal.');
     }
 
     public function bulkDeleteQuestionPackages(Request $request): RedirectResponse
     {
+        $teacherId = $this->teacherRouteProfileId($request);
         $data = $request->validate([
             'ids' => ['required', 'array', 'min:1', 'max:100'],
             'ids.*' => ['required', 'integer', 'distinct', 'exists:question_packages,id'],
         ]);
-        DB::transaction(function () use ($data): void {
+        if ($teacherId !== null && DB::table('question_packages')->whereIn('id', $data['ids'])->where('teacher_profile_id', $teacherId)->count() !== count($data['ids'])) {
+            abort(404);
+        }
+        DB::transaction(function () use ($data, $teacherId): void {
             DB::table('questions')->whereIn('question_package_id', $data['ids'])->update([
                 'question_package_id' => null,
                 'updated_at' => now(),
             ]);
-            DB::table('question_packages')->whereIn('id', $data['ids'])->delete();
+            DB::table('question_packages')->whereIn('id', $data['ids'])->when($teacherId, fn (Builder $query) => $query->where('teacher_profile_id', $teacherId))->delete();
         });
 
-        return redirect()->route('modules.exams.packages')
+        return $this->packageRedirect($request)
             ->with('success', count($data['ids']).' paket dihapus; seluruh soal tetap tersimpan.');
     }
 
@@ -1364,18 +1438,27 @@ class ExamPagesController
         ]);
     }
 
-    public function scheduleForm(?int $schedule = null): View
+    public function scheduleForm(Request $request, ?int $schedule = null): View
     {
-        $record = $schedule === null ? null : DB::table('exam_schedules')->where('id', $schedule)->firstOrFail();
+        $teacherId = $this->teacherRouteProfileId($request);
+        $record = $schedule === null
+            ? null
+            : DB::table('exam_schedules')->where('id', $schedule)->when($teacherId, fn (Builder $query) => $query->where('created_by', $teacherId))->firstOrFail();
         if ($record && DB::table('exam_attempts')->where('exam_schedule_id', $record->id)->exists()) {
             abort(409, 'Jadwal tidak dapat diubah setelah siswa mulai mengerjakan.');
         }
+        $teachingAssignments = DB::table('teaching_assignments')
+            ->where('teacher_profile_id', $teacherId)
+            ->where('status', 'active');
+        $taughtClassIds = $teacherId === null ? null : (clone $teachingAssignments)->pluck('class_id')->all();
+        $taughtYearIds = $teacherId === null ? null : DB::table('classes')->whereIn('id', $taughtClassIds ?: [0])->distinct()->pluck('academic_year_id')->all();
 
         return view('modules.exams.exam-schedule-form', [
             'schedule' => $record,
             'teachers' => DB::table('teacher_profiles')
                 ->join('people', 'people.id', '=', 'teacher_profiles.person_id')
                 ->where('teacher_profiles.employment_status', 'active')
+                ->when($teacherId, fn (Builder $query) => $query->where('teacher_profiles.id', $teacherId))
                 ->orderBy('people.first_name')
                 ->get([
                     'teacher_profiles.id',
@@ -1388,20 +1471,25 @@ class ExamPagesController
 
                     return $teacher;
                 }),
-            'subjects' => DB::table('subjects')->where('is_active', true)->orderBy('name')->get(['id', 'name']),
-            'years' => DB::table('academic_years')->orderByDesc('starts_on')->get(['id', 'name', 'status']),
-            'semesters' => DB::table('semesters')->orderByDesc('starts_on')->get(['id', 'academic_year_id', 'name']),
-            'classes' => DB::table('classes')->orderBy('name')->get(['id', 'academic_year_id', 'name']),
+            'subjects' => DB::table('subjects')->where('is_active', true)
+                ->when($teacherId, fn (Builder $query) => $query->whereIn('id', (clone $teachingAssignments)->select('subject_id')))
+                ->orderBy('name')->get(['id', 'name']),
+            'years' => DB::table('academic_years')->when($teacherId, fn (Builder $query) => $query->whereIn('id', $taughtYearIds ?: [0]))->orderByDesc('starts_on')->get(['id', 'name', 'status']),
+            'semesters' => DB::table('semesters')->when($teacherId, fn (Builder $query) => $query->whereIn('academic_year_id', $taughtYearIds ?: [0]))->orderByDesc('starts_on')->get(['id', 'academic_year_id', 'name']),
+            'classes' => DB::table('classes')->when($teacherId, fn (Builder $query) => $query->whereIn('id', $taughtClassIds ?: [0]))->orderBy('name')->get(['id', 'academic_year_id', 'name']),
             'questionPackages' => DB::table('question_packages')
                 ->join('subjects', 'subjects.id', '=', 'question_packages.subject_id')
+                ->when($teacherId, fn (Builder $query) => $query->where('question_packages.teacher_profile_id', $teacherId))
                 ->orderBy('question_packages.name')
                 ->get(['question_packages.id', 'question_packages.subject_id', 'question_packages.name', 'subjects.name as subject_name']),
             'questions' => DB::table('questions')
                 ->join('subjects', 'subjects.id', '=', 'questions.subject_id')
+                ->when($teacherId, fn (Builder $query) => $query->where('questions.created_by', $teacherId))
                 ->orderByDesc('questions.id')
                 ->get(['questions.id', 'questions.subject_id', 'questions.content', 'questions.question_type', 'subjects.name as subject_name']),
             'parentSchedules' => DB::table('exam_schedules')
                 ->where('delivery_type', 'reguler')
+                ->when($teacherId, fn (Builder $query) => $query->where('created_by', $teacherId))
                 ->orderByDesc('starts_at')
                 ->get(['id', 'title', 'subject_id']),
             'selectedClasses' => $record
@@ -1417,6 +1505,7 @@ class ExamPagesController
                 ->join('student_profiles', 'student_profiles.id', '=', 'student_enrollments.student_profile_id')
                 ->join('people', 'people.id', '=', 'student_profiles.person_id')
                 ->where('parent_schedules.delivery_type', 'reguler')
+                ->when($teacherId, fn (Builder $query) => $query->where('parent_schedules.created_by', $teacherId))
                 ->where('student_enrollments.status', 'active')
                 ->orderBy('parent_schedules.title')
                 ->orderBy('classes.name')
@@ -1442,6 +1531,7 @@ class ExamPagesController
                     ->map(fn ($id) => (int) $id)
                     ->all()
                 : [],
+            'isTeacher' => $teacherId !== null,
         ]);
     }
 
@@ -1452,7 +1542,8 @@ class ExamPagesController
 
     public function updateSchedule(Request $request, int $schedule): RedirectResponse
     {
-        $record = DB::table('exam_schedules')->where('id', $schedule)->firstOrFail();
+        $teacherId = $this->teacherRouteProfileId($request);
+        $record = DB::table('exam_schedules')->where('id', $schedule)->when($teacherId, fn (Builder $query) => $query->where('created_by', $teacherId))->firstOrFail();
         abort_if(DB::table('exam_attempts')->where('exam_schedule_id', $schedule)->exists(), 409, 'Jadwal tidak dapat diubah setelah siswa mulai mengerjakan.');
 
         return $this->saveSchedule($request, $record);
@@ -1460,6 +1551,10 @@ class ExamPagesController
 
     private function saveSchedule(Request $request, ?object $existing = null): RedirectResponse
     {
+        $teacherId = $this->teacherRouteProfileId($request);
+        if ($teacherId !== null) {
+            $request->merge(['created_by' => $teacherId]);
+        }
         $base = $request->validate([
             'delivery_type' => ['required', Rule::in(['reguler', 'susulan'])],
             'makeup_of_schedule_id' => ['nullable', 'integer', 'exists:exam_schedules,id'],
@@ -1474,7 +1569,7 @@ class ExamPagesController
             ]);
         }
         if ($base['delivery_type'] === 'susulan') {
-            return $this->saveMakeupSchedule($base, $existing);
+            return $this->saveMakeupSchedule($base, $existing, $teacherId);
         }
         if (! empty($base['makeup_of_schedule_id'])) {
             throw ValidationException::withMessages([
@@ -1487,6 +1582,7 @@ class ExamPagesController
 
     private function saveRegularSchedule(Request $request, array $base, ?object $existing): RedirectResponse
     {
+        $teacherId = $this->teacherRouteProfileId($request);
         $data = $request->validate([
             'created_by' => ['required', 'integer', 'exists:teacher_profiles,id'],
             'subject_id' => ['required', 'integer', 'exists:subjects,id'],
@@ -1508,6 +1604,9 @@ class ExamPagesController
             'weights.*' => ['required', 'numeric', 'min:1', 'max:100'],
             'late_tolerance_minutes' => ['nullable', 'integer', 'min:0', 'max:65535'],
         ]);
+        if ($teacherId !== null && (int) $data['created_by'] !== $teacherId) {
+            abort(403);
+        }
         $manualQuestionIds = array_map('intval', $data['question_ids'] ?? []);
         $questionIds = $manualQuestionIds;
         $packageQuestionIds = [];
@@ -1515,6 +1614,7 @@ class ExamPagesController
             $package = DB::table('question_packages')
                 ->where('id', $data['question_package_id'])
                 ->where('subject_id', $data['subject_id'])
+                ->when($teacherId, fn (Builder $query) => $query->where('teacher_profile_id', $teacherId))
                 ->first();
             if (! $package) {
                 throw ValidationException::withMessages([
@@ -1550,7 +1650,9 @@ class ExamPagesController
                 'question_ids' => 'Maksimal 100 soal dapat dimasukkan ke satu ujian.',
             ]);
         }
-        if (DB::table('questions')->whereIn('id', $questionIds)->where('subject_id', $data['subject_id'])->count() !== count($questionIds)) {
+        if (DB::table('questions')->whereIn('id', $questionIds)->where('subject_id', $data['subject_id'])
+            ->when($teacherId, fn (Builder $query) => $query->where('created_by', $teacherId))
+            ->count() !== count($questionIds)) {
             throw ValidationException::withMessages([
                 'question_ids' => 'Semua soal harus berasal dari mata pelajaran ujian.',
             ]);
@@ -1575,6 +1677,16 @@ class ExamPagesController
         if (DB::table('classes')->whereIn('id', $data['class_ids'])->where('academic_year_id', $data['academic_year_id'])->count() !== count($data['class_ids'])) {
             throw ValidationException::withMessages([
                 'class_ids' => 'Semua kelas harus berasal dari tahun ajaran ujian.',
+            ]);
+        }
+        if ($teacherId !== null && DB::table('teaching_assignments')
+            ->where('teacher_profile_id', $teacherId)
+            ->where('subject_id', $data['subject_id'])
+            ->where('status', 'active')
+            ->whereIn('class_id', $data['class_ids'])
+            ->count() !== count($data['class_ids'])) {
+            throw ValidationException::withMessages([
+                'class_ids' => 'Semua kelas harus sesuai dengan penugasan mata pelajaran Anda.',
             ]);
         }
         if (! empty($data['semester_id'])
@@ -1648,11 +1760,11 @@ class ExamPagesController
             return $scheduleId;
         });
 
-        return redirect()->route('modules.exams.schedules')
+        return $this->scheduleRedirect($request)
             ->with('success', $existing ? 'Jadwal ujian berhasil diperbarui.' : 'Jadwal ujian berhasil dibuat dan masih nonaktif.');
     }
 
-    private function saveMakeupSchedule(array $data, ?object $existing): RedirectResponse
+    private function saveMakeupSchedule(array $data, ?object $existing, ?int $teacherId = null): RedirectResponse
     {
         $data = validator($data, [
             'makeup_of_schedule_id' => ['required', 'integer', 'exists:exam_schedules,id'],
@@ -1661,7 +1773,7 @@ class ExamPagesController
             'candidate_enrollment_ids' => ['required', 'array', 'min:1', 'max:1000'],
             'candidate_enrollment_ids.*' => ['required', 'integer', 'distinct', 'exists:student_enrollments,id'],
         ])->validate();
-        $parent = DB::table('exam_schedules')->where('id', $data['makeup_of_schedule_id'])->firstOrFail();
+        $parent = DB::table('exam_schedules')->where('id', $data['makeup_of_schedule_id'])->when($teacherId, fn (Builder $query) => $query->where('created_by', $teacherId))->firstOrFail();
         if ($parent->delivery_type !== 'reguler') {
             throw ValidationException::withMessages([
                 'makeup_of_schedule_id' => 'Ujian induk harus berupa ujian reguler.',
@@ -2433,6 +2545,42 @@ class ExamPagesController
             $person->middle_name ?? null,
             $person->last_name ?? null,
         ], fn ($part): bool => $part !== null && $part !== '')));
+    }
+
+    private function teacherRouteProfileId(Request $request): ?int
+    {
+        if (! $request->routeIs('teacher.exams.*')) {
+            return null;
+        }
+
+        $profileId = DB::table('teacher_profiles')
+            ->where('person_id', $request->user()->person_id)
+            ->where('employment_status', 'active')
+            ->value('id');
+        abort_unless($profileId, 403, 'Profil guru aktif tidak ditemukan.');
+
+        return (int) $profileId;
+    }
+
+    private function examRedirect(Request $request, string $section): RedirectResponse
+    {
+        return $request->routeIs('teacher.exams.*')
+            ? redirect()->route('teacher.exams.questions')
+            : redirect()->route('modules.records.index', ['exams', $section]);
+    }
+
+    private function packageRedirect(Request $request, ?int $package = null): RedirectResponse
+    {
+        return $request->routeIs('teacher.exams.*')
+            ? redirect()->route('teacher.exams.packages', $package ? ['paket' => $package] : [])
+            : redirect()->route('modules.exams.packages', $package ? ['paket' => $package] : []);
+    }
+
+    private function scheduleRedirect(Request $request): RedirectResponse
+    {
+        return $request->routeIs('teacher.exams.*')
+            ? redirect()->route('teacher.exams.schedules')
+            : redirect()->route('modules.exams.schedules');
     }
 
     private function decryptCardToken(?string $encryptedToken): ?string

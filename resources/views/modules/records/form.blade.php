@@ -3,17 +3,27 @@
 @section('title', $record ? 'Ubah '.$resource['label'] : 'Tambah '.$resource['label'])
 
 @section('content')
-    @include('partials.page-header', [
-        'title' => $record ? 'Ubah '.$resource['label'] : 'Tambah '.$resource['label'],
-        'description' => 'Formulir data untuk '.$module['name'].'.',
-        'breadcrumbs' => [
-            ['label' => 'Beranda', 'url' => route('home')],
-            ['label' => 'Ruang kerja', 'url' => route('modules.index')],
-            ['label' => $module['name'], 'url' => $workspaceUrl],
-            ['label' => $resource['label'], 'url' => $resourceIndexUrl],
-            ['label' => $record ? 'Ubah' : 'Tambah'],
-        ],
-    ])
+    @if ($moduleKey === 'student-affairs')
+        <div class="student-affairs-admin">
+        @include('modules.partials.student-affairs-admin-header', [
+            'adminTitle' => $record ? 'Ubah '.$resource['label'] : 'Tambah '.$resource['label'],
+            'adminDescription' => 'Lengkapi data '.$resource['label'].' sesuai proses administrasi Kesiswaan.',
+            'adminEyebrow' => 'FORMULIR ADMINISTRASI KESISWAAN',
+            'adminActions' => [['label' => 'Kembali ke daftar', 'url' => $resourceIndexUrl, 'secondary' => true]],
+        ])
+    @else
+        @include('partials.page-header', [
+            'title' => $record ? 'Ubah '.$resource['label'] : 'Tambah '.$resource['label'],
+            'description' => 'Formulir data untuk '.$module['name'].'.',
+            'breadcrumbs' => [
+                ['label' => 'Beranda', 'url' => route('home')],
+                ['label' => 'Ruang kerja', 'url' => route('modules.index')],
+                ['label' => $module['name'], 'url' => $workspaceUrl],
+                ['label' => $resource['label'], 'url' => $resourceIndexUrl],
+                ['label' => $record ? 'Ubah' : 'Tambah'],
+            ],
+        ])
+    @endif
 
     @include('modules.partials.record-subpages')
 
@@ -72,4 +82,7 @@
             </div>
         </form>
     </section>
+    @if ($moduleKey === 'student-affairs')
+        </div>
+    @endif
 @endsection

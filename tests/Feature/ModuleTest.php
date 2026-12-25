@@ -553,7 +553,73 @@ class ModuleTest extends TestCase
             ->assertOk()
             ->assertSee('Nadia Putri')
             ->assertSee('Presensi hari ini')
+            ->assertSee('Operasional Kesiswaan')
+            ->assertSee('Kehadiran dan izin')
+            ->assertSee('Pembinaan dan konseling')
+            ->assertSee('Kegiatan siswa')
+            ->assertSee('Tugas dan informasi')
+            ->assertSee(route('modules.records.index', ['student-affairs', 'student_attendance_records']).'?group=kehadiran-dan-izin', false)
             ->assertDontSee('PRIVATE_COUNSELING_TOPIC');
+    }
+
+    public function test_kesiswaan_records_use_human_readable_relations_and_indonesian_labels(): void
+    {
+        $now = now();
+        $personId = DB::table('people')->insertGetId([
+            'first_name' => 'Nadia',
+            'last_name' => 'Putri',
+            'created_at' => $now,
+            'updated_at' => $now,
+        ]);
+        $studentId = DB::table('student_profiles')->insertGetId([
+            'person_id' => $personId,
+            'student_number' => 'S-1001',
+            'created_at' => $now,
+            'updated_at' => $now,
+        ]);
+        $violationTypeId = DB::table('violation_types')->insertGetId([
+            'name' => 'Terlambat',
+            'category' => 'minor',
+            'points' => 5,
+            'created_at' => $now,
+            'updated_at' => $now,
+        ]);
+        DB::table('student_violations')->insert([
+            'student_profile_id' => $studentId,
+            'violation_type_id' => $violationTypeId,
+            'reported_by_user_id' => User::query()->where('email', 'administrator@example.test')->value('id'),
+            'occurred_on' => $now->toDateString(),
+            'created_at' => $now,
+            'updated_at' => $now,
+        ]);
+        DB::table('student_leave_requests')->insert([
+            'student_profile_id' => $studentId,
+            'leave_type' => 'permission',
+            'starts_on' => $now->toDateString(),
+            'ends_on' => $now->toDateString(),
+            'reason' => 'Keperluan keluarga',
+            'status' => 'pending',
+            'created_at' => $now,
+            'updated_at' => $now,
+        ]);
+
+        $this->get(route('modules.records.index', ['student-affairs', 'student_violations']))
+            ->assertOk()
+            ->assertSee('Siswa')
+            ->assertSee('Jenis pelanggaran')
+            ->assertSee('Dilaporkan oleh')
+            ->assertSee('Nadia Putri')
+            ->assertSee('Terlambat')
+            ->assertDontSee('Reported By Pengguna Id');
+
+        $this->get(route('modules.records.index', ['student-affairs', 'violation_types']))
+            ->assertOk()
+            ->assertSee('Ringan');
+
+        $this->get(route('modules.records.index', ['student-affairs', 'student_leave_requests']))
+            ->assertOk()
+            ->assertSee('Izin')
+            ->assertSee('Menunggu');
     }
 
     public function test_academic_dashboard_shows_today_schedule_and_teaching_journal(): void

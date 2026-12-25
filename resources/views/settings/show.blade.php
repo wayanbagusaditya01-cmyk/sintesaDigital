@@ -680,6 +680,15 @@
                     @error('date_format')<small class="field-error">{{ $message }}</small>@enderror
                 </div>
                 <div class="form-field">
+                    <label for="language">Bahasa</label>
+                    <select id="language" name="language" required>
+                        @foreach (['id' => 'Bahasa Indonesia', 'en' => 'English'] as $language => $label)
+                            <option value="{{ $language }}" @selected(old('language', $preferences['language'] ?? 'id') === $language)>{{ $label }}</option>
+                        @endforeach
+                    </select>
+                    @error('language')<small class="field-error">{{ $message }}</small>@enderror
+                </div>
+                <div class="form-field">
                     <label for="appearance_mode">Mode tampilan</label>
                     <select id="appearance_mode" name="appearance_mode" required>
                         @foreach ($appearanceModes as $mode => $label)

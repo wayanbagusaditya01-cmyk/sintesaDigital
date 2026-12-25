@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="id" data-appearance-mode="{{ $appearanceSettings['mode'] ?? 'light' }}" data-appearance-theme="{{ $appearanceSettings['theme'] ?? 'default' }}" data-appearance-density="{{ $appearanceSettings['density'] ?? 'comfortable' }}">
+<html lang="{{ app()->getLocale() }}" data-appearance-mode="{{ $appearanceSettings['mode'] ?? 'light' }}" data-appearance-theme="{{ $appearanceSettings['theme'] ?? 'default' }}" data-appearance-density="{{ $appearanceSettings['density'] ?? 'comfortable' }}">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -11,7 +11,7 @@
             --blue: {{ ($appearanceTheme['accent'] ?? '#3478ed') }};
             --blue-soft: {{ ($appearanceTheme['accent_soft'] ?? '#eaf1ff') }};
             --navy: {{ ($appearanceTheme['sidebar'] ?? '#172d50') }};
-            --canvas: {{ ($appearanceTheme['canvas'] ?? '#f3f6fc') }};
+            --canvas: {{ ($appearanceSettings['mode'] ?? 'light') === 'dark' ? ($appearanceTheme['dark_canvas'] ?? '#111827') : ($appearanceTheme['canvas'] ?? '#f3f6fc') }};
             --appearance-dark-canvas: {{ ($appearanceTheme['dark_canvas'] ?? '#111827') }};
             --appearance-dark-surface: {{ ($appearanceTheme['dark_surface'] ?? '#1b2635') }};
         }

@@ -202,6 +202,21 @@ halaman, dan pola komponen yang perlu dirancang sebelum implementasi frontend.
 - Tugas, pengumpulan, dan jurnal mengajar.
 - Pengaturan presensi dan audit perubahan.
 
+**Status integrasi pada SintesaDigital**
+
+- Siswa: ringkasan, presensi GPS dengan foto bukti, riwayat, pengajuan izin,
+  jadwal pelajaran, tugas/pengumpulan, konseling, tanggapan pembinaan,
+  pengumuman, ekstrakurikuler, dan prestasi.
+- Guru: ringkasan kelas, rekap presensi, jurnal mengajar, penerbitan tugas,
+  penilaian pengumpulan, dan pelaporan pelanggaran dalam kelas yang ditugaskan.
+- Konselor: ringkasan, verifikasi izin, tindak lanjut pelanggaran, serta sesi
+  konseling rahasia yang dibatasi ke konselor terkait.
+- Admin: dashboard Kesiswaan, pengaturan presensi, serta data operasional pada
+  halaman modul dan pengelolaan data umum yang sudah tersedia.
+- Mode kios/scan kartu, PIN scan siswa, dan beberapa halaman operasional lama
+  yang bergantung pada autentikasi sesi non-akun belum dipindahkan; alur presensi
+  yang tersedia saat ini menggunakan akun siswa, GPS, dan foto bukti.
+
 ### Academic — Akademik
 
 **Admin**

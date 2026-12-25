@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Database\Query\Builder;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -11,8 +12,38 @@ use Illuminate\View\View;
 
 class DashboardController
 {
-    public function __invoke(Request $request): View
+    public function __invoke(Request $request): View|RedirectResponse
     {
+        if ($request->user()?->roles()->where('name', 'Student')->where('roles.is_active', true)->exists()) {
+            return redirect()->route('student.exams.index');
+        }
+        if ($request->user()?->roles()->where('name', 'Teacher')->where('roles.is_active', true)->exists()) {
+            return redirect()->route('teacher.exams.dashboard');
+        }
+        if (
+            $request->user()?->roles()->where('name', 'Counselor')->where('roles.is_active', true)->exists()
+            && DB::table('modules')
+                ->join('school_modules', 'school_modules.module_id', '=', 'modules.id')
+                ->where('modules.module_key', 'student-affairs')
+                ->where('school_modules.is_enabled', true)
+                ->exists()
+        ) {
+            return redirect()->route('counselor.affairs.dashboard');
+        }
+        if ($request->user()?->roles()->where('name', 'PklMentor')->where('roles.is_active', true)->exists()) {
+            return redirect()->route('mentor.pkl.dashboard');
+        }
+        if (
+            $request->user()?->roles()->where('name', 'PklCoordinator')->where('roles.is_active', true)->exists()
+            && DB::table('modules')
+                ->join('school_modules', 'school_modules.module_id', '=', 'modules.id')
+                ->where('modules.module_key', 'internships')
+                ->where('school_modules.is_enabled', true)
+                ->exists()
+        ) {
+            return redirect()->route('modules.internships.home');
+        }
+
         $users = $this->count('users', fn (Builder $query) => $query->where('is_active', true));
         $modules = $this->enabledModules();
         $moduleConfigurationAvailable = Schema::hasTable('modules') && Schema::hasTable('school_modules');

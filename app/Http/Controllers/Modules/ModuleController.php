@@ -17,6 +17,23 @@ use Illuminate\View\View;
 
 class ModuleController
 {
+    private const DISPLAY_COLUMN_PRIORITIES = [
+        'student_attendance_records' => ['id', 'student_profile_id', 'recorded_on', 'status', 'check_in_at', 'check_out_at'],
+        'student_leave_requests' => ['id', 'student_profile_id', 'leave_type', 'starts_on', 'ends_on', 'status'],
+        'violation_types' => ['id', 'name', 'category', 'points', 'sanction', 'is_active'],
+        'student_violations' => ['id', 'student_profile_id', 'violation_type_id', 'occurred_on', 'handling_status', 'reported_by_user_id'],
+        'counseling_sessions' => ['id', 'student_profile_id', 'counselor_user_id', 'scheduled_at', 'service_type', 'status'],
+        'extracurricular_activities' => ['id', 'name', 'advisor_teacher_profile_id', 'meeting_day', 'meeting_start_at', 'meeting_end_at'],
+        'extracurricular_memberships' => ['id', 'student_profile_id', 'extracurricular_activity_id', 'role', 'member_status'],
+        'student_achievements' => ['id', 'student_profile_id', 'name', 'level', 'achieved_on'],
+        'duty_reports' => ['id', 'class_id', 'student_profile_id', 'recorded_by_user_id', 'duty_date', 'day_name'],
+        'student_assignments' => ['id', 'teacher_profile_id', 'subject_id', 'class_id', 'title', 'deadline_at'],
+        'student_assignment_submissions' => ['id', 'student_assignment_id', 'student_profile_id', 'status', 'submitted_at', 'score'],
+        'announcements' => ['id', 'published_by_user_id', 'title', 'status', 'published_at', 'expires_at'],
+        'announcement_role_targets' => ['id', 'announcement_id', 'role_id'],
+        'announcement_reads' => ['id', 'announcement_id', 'user_id', 'read_at'],
+    ];
+
     private const FIELD_LABELS = [
         'id' => 'ID',
         'name' => 'Nama',
@@ -31,6 +48,57 @@ class ModuleController
         'phone' => 'Telepon',
         'address' => 'Alamat',
         'website' => 'Situs web',
+        'content' => 'Isi',
+        'recorded_on' => 'Tanggal presensi',
+        'check_in_at' => 'Jam masuk',
+        'check_out_at' => 'Jam pulang',
+        'leave_type' => 'Jenis izin',
+        'review_notes' => 'Catatan tinjauan',
+        'category' => 'Kategori',
+        'points' => 'Poin',
+        'sanction' => 'Sanksi',
+        'occurred_on' => 'Tanggal kejadian',
+        'follow_up' => 'Tindak lanjut',
+        'handling_status' => 'Status penanganan',
+        'points_before' => 'Poin sebelumnya',
+        'points_deducted' => 'Poin dikurangi',
+        'points_after' => 'Poin sesudah',
+        'student_response' => 'Tanggapan siswa',
+        'response_completed_at' => 'Tanggapan selesai',
+        'scheduled_at' => 'Jadwal',
+        'service_type' => 'Jenis layanan',
+        'discussion_topic' => 'Topik pembahasan',
+        'counseling_result' => 'Hasil konseling',
+        'is_confidential' => 'Rahasia',
+        'advisor_teacher_profile_id' => 'Guru pembina',
+        'meeting_day' => 'Hari pertemuan',
+        'meeting_start_at' => 'Jam mulai pertemuan',
+        'meeting_end_at' => 'Jam selesai pertemuan',
+        'location' => 'Lokasi',
+        'role' => 'Peran',
+        'member_status' => 'Status keanggotaan',
+        'level' => 'Tingkat',
+        'achieved_on' => 'Tanggal prestasi',
+        'notes' => 'Catatan',
+        'duty_date' => 'Tanggal piket',
+        'day_name' => 'Hari',
+        'reported_on' => 'Dilaporkan pada',
+        'joined_on' => 'Bergabung pada',
+        'report_type' => 'Jenis laporan',
+        'report_content' => 'Isi laporan',
+        'handover_notes' => 'Catatan serah terima',
+        'deadline_at' => 'Batas waktu',
+        'assignment_nature' => 'Sifat tugas',
+        'submission_type' => 'Jenis pengumpulan',
+        'submission_status' => 'Status pengumpulan',
+        'submitted_at' => 'Dikirim pada',
+        'student_notes' => 'Catatan siswa',
+        'score' => 'Nilai',
+        'feedback' => 'Umpan balik',
+        'graded_at' => 'Dinilai pada',
+        'published_at' => 'Diterbitkan pada',
+        'expires_at' => 'Berakhir pada',
+        'read_at' => 'Dibaca pada',
         'first_name' => 'Nama depan',
         'middle_name' => 'Nama tengah',
         'last_name' => 'Nama belakang',
@@ -45,15 +113,33 @@ class ModuleController
         'updated_by' => 'Diperbarui oleh',
         'user_id' => 'Akun pengguna',
         'role_id' => 'Peran',
+        'student_assignment_id' => 'Tugas',
+        'violation_type_id' => 'Jenis pelanggaran',
+        'extracurricular_activity_id' => 'Kegiatan ekstrakurikuler',
+        'subject_id' => 'Mata pelajaran',
+        'class_id' => 'Rombongan belajar',
+        'academic_schedule_id' => 'Jadwal pembelajaran',
+        'announcement_id' => 'Pengumuman',
+        'answer_file_asset_id' => 'Berkas jawaban',
+        'attachment_file_asset_id' => 'Lampiran tugas',
+        'evidence_file_asset_id' => 'Berkas bukti',
+        'counselor_user_id' => 'Konselor',
+        'counselor_teacher_profile_id' => 'Profil konselor',
+        'reported_by_user_id' => 'Dilaporkan oleh',
+        'handled_by_user_id' => 'Ditangani oleh',
+        'reviewed_by_user_id' => 'Ditinjau oleh',
+        'published_by_user_id' => 'Diterbitkan oleh',
+        'graded_by_teacher_profile_id' => 'Dinilai oleh',
+        'recorded_by_user_id' => 'Dicatat oleh',
         'module_id' => 'Modul',
         'person_id' => 'Warga sekolah',
-        'student_profile_id' => 'Profil siswa',
-        'teacher_profile_id' => 'Profil guru',
-        'staff_profile_id' => 'Profil staf',
+        'student_profile_id' => 'Siswa',
+        'student_enrollment_id' => 'Enrolmen siswa',
+        'teacher_profile_id' => 'Guru',
+        'staff_profile_id' => 'Staf',
         'academic_year_id' => 'Tahun ajaran',
         'semester_id' => 'Semester',
         'department_id' => 'Jurusan',
-        'class_id' => 'Rombongan belajar',
         'starts_on' => 'Tanggal mulai',
         'ends_on' => 'Tanggal selesai',
         'opens_on' => 'Tanggal dibuka',
@@ -119,6 +205,8 @@ class ModuleController
         'user' => 'Pengguna',
         'year' => 'Tahun',
     ];
+
+    private array $relationLabelCache = [];
 
     public function index(): View
     {
@@ -398,6 +486,11 @@ class ModuleController
             'activeGroupSlug' => $activeGroupSlug,
             'activeGroup' => $tableGroups->firstWhere('slug', $activeGroupSlug),
         ]);
+    }
+
+    public function internshipHome(Request $request): View
+    {
+        return $this->show($request, 'internships');
     }
 
     public function examRecap(Request $request): View
@@ -713,10 +806,10 @@ class ModuleController
             'gradeQueueCount' => $gradeQueueQuery->count(),
             'recentPlacements' => $recentPlacements,
             'shortcuts' => [
-                ['table' => 'pkl_placements', 'label' => 'Penempatan siswa', 'note' => 'Tempatkan peserta PKL', 'icon' => '01'],
-                ['table' => 'pkl_periods', 'label' => 'Periode PKL', 'note' => 'Kelola rentang kegiatan', 'icon' => '02'],
-                ['table' => 'pkl_places', 'label' => 'Tempat praktik', 'note' => 'Kelola mitra dan lokasi', 'icon' => '03'],
-                ['table' => 'pkl_journal_entries', 'label' => 'Jurnal kegiatan', 'note' => 'Tinjau jurnal siswa', 'icon' => '04'],
+                ['page' => 'placements', 'label' => 'Penempatan siswa', 'note' => 'Atur peserta, mitra, dan pembimbing', 'icon' => '01'],
+                ['page' => 'periods', 'label' => 'Periode PKL', 'note' => 'Kelola rentang kegiatan', 'icon' => '02'],
+                ['page' => 'places', 'label' => 'Tempat praktik', 'note' => 'Kelola mitra dan jadwal praktik', 'icon' => '03'],
+                ['page' => 'journals', 'label' => 'Jurnal kegiatan', 'note' => 'Tinjau jurnal siswa', 'icon' => '04'],
             ],
         ]);
     }
@@ -995,6 +1088,15 @@ class ModuleController
         }
 
         $records = $query->orderByDesc($primaryKey)->paginate(15)->withQueryString();
+        $records->getCollection()->transform(function (object $record) use ($table, $columns): object {
+            $record->display_values = collect($columns)
+                ->mapWithKeys(fn (array $column): array => [
+                    $column['name'] => $this->displayValue($table, $column['name'], $record->{$column['name']} ?? null),
+                ])
+                ->all();
+
+            return $record;
+        });
 
         return view('modules.records.index', [
             'moduleKey' => $module,
@@ -1384,16 +1486,279 @@ class ModuleController
 
     private function displayColumns(string $table): array
     {
-        return collect(Schema::getColumns($table))
+        $columns = collect(Schema::getColumns($table))
             ->reject(fn (array $column): bool => in_array($column['name'], config('modules.hidden_columns', []), true))
             ->reject(fn (array $column): bool => in_array($column['name'], ['created_at', 'updated_at'], true))
             ->map(fn (array $column): array => $column + [
                 'is_boolean' => $this->isBooleanColumn($column),
                 'label' => $this->fieldLabel($column['name']),
-            ])
-            ->take(5)
+            ]);
+        $priorities = self::DISPLAY_COLUMN_PRIORITIES[$table] ?? [];
+        if ($priorities !== []) {
+            $ordered = collect($priorities)
+                ->map(fn (string $name): ?array => $columns->first(fn (array $column): bool => $column['name'] === $name))
+                ->filter()
+                ->values();
+            $columns = $ordered->concat($columns->reject(
+                fn (array $column): bool => in_array($column['name'], $priorities, true),
+            ));
+        }
+
+        return $columns
+            ->take($priorities === [] ? 5 : 6)
             ->values()
             ->all();
+    }
+
+    private function displayValue(string $table, string $column, mixed $value): mixed
+    {
+        if ($value === null || $value === '') {
+            return $value;
+        }
+
+        $translated = $this->translatedDisplayValue($column, $value);
+        if ($translated !== null) {
+            return $translated;
+        }
+
+        $foreignKey = $this->foreignKeyForColumn($table, $column);
+        if (! $foreignKey) {
+            return $value;
+        }
+
+        $foreignTable = $foreignKey['foreign_table'];
+        $foreignColumnIndex = array_search($column, $foreignKey['columns'], true);
+        $foreignKeyColumn = $foreignKey['foreign_columns'][$foreignColumnIndex] ?? $foreignKey['foreign_columns'][0];
+        $label = $this->relationLabel($foreignTable, $foreignKeyColumn, $value);
+
+        return $label ?? 'Data tidak ditemukan (#'.$value.')';
+    }
+
+    private function translatedDisplayValue(string $column, mixed $value): ?string
+    {
+        if (! is_scalar($value)) {
+            return null;
+        }
+
+        $key = Str::lower((string) $value);
+        $translations = [
+            'leave_type' => [
+                'permission' => 'Izin',
+                'sick' => 'Sakit',
+                'dispensation' => 'Dispensasi',
+            ],
+            'category' => [
+                'minor' => 'Ringan',
+                'moderate' => 'Sedang',
+                'major' => 'Berat',
+            ],
+            'role' => [
+                'member' => 'Anggota',
+                'leader' => 'Ketua',
+                'chair' => 'Ketua',
+                'secretary' => 'Sekretaris',
+                'treasurer' => 'Bendahara',
+            ],
+            'level' => [
+                'school' => 'Sekolah',
+                'district' => 'Kabupaten/Kota',
+                'province' => 'Provinsi',
+                'national' => 'Nasional',
+                'international' => 'Internasional',
+            ],
+            'handling_status' => [
+                'processing' => 'Diproses',
+                'referred' => 'Dirujuk',
+                'resolved' => 'Selesai',
+                'completed' => 'Selesai',
+            ],
+            'assignment_nature' => [
+                'individual' => 'Individu',
+                'group' => 'Kelompok',
+            ],
+            'submission_type' => [
+                'online' => 'Daring',
+                'offline' => 'Luring',
+            ],
+            'service_type' => [
+                'academic' => 'Akademik',
+                'career' => 'Karier',
+                'personal' => 'Pribadi',
+                'social' => 'Sosial',
+                'individual_counseling' => 'Konseling individual',
+            ],
+            'status' => [
+                'active' => 'Aktif',
+                'inactive' => 'Tidak aktif',
+                'pending' => 'Menunggu',
+                'approved' => 'Disetujui',
+                'rejected' => 'Ditolak',
+                'draft' => 'Draf',
+                'published' => 'Diterbitkan',
+                'present' => 'Hadir',
+                'late' => 'Terlambat',
+                'absent' => 'Alpa',
+                'scheduled' => 'Terjadwal',
+                'in_progress' => 'Berlangsung',
+                'submitted' => 'Dikirim',
+                'graded' => 'Dinilai',
+                'completed' => 'Selesai',
+                'cancelled' => 'Dibatalkan',
+                'processing' => 'Diproses',
+                'resolved' => 'Selesai',
+                'referred' => 'Dirujuk',
+            ],
+        ];
+
+        return $translations[$column][$key] ?? null;
+    }
+
+    private function foreignKeyForColumn(string $table, string $column): ?array
+    {
+        $foreignKeys = collect(Schema::getForeignKeys($table));
+        $single = $foreignKeys
+            ->first(fn (array $key): bool => count($key['columns']) === 1 && $key['columns'][0] === $column);
+        if ($single) {
+            return $single;
+        }
+
+        return $foreignKeys
+            ->first(fn (array $key): bool => in_array($column, $key['columns'], true));
+    }
+
+    private function relationLabel(string $table, string $key, mixed $value): ?string
+    {
+        $cacheKey = $table.'.'.$key.'.'.$value;
+        if (array_key_exists($cacheKey, $this->relationLabelCache)) {
+            return $this->relationLabelCache[$cacheKey];
+        }
+
+        $row = $this->relationQuery($table, $key)
+            ->where($table.'.'.$key, $value)
+            ->first();
+        $label = $row ? $this->relationLabelFromRow($table, $row, $key) : null;
+        $this->relationLabelCache[$cacheKey] = $label;
+
+        return $label;
+    }
+
+    private function relationQuery(string $table, string $key): Builder
+    {
+        if ($table === 'student_profiles') {
+            return DB::table('student_profiles')
+                ->leftJoin('people as student_people', 'student_people.id', '=', 'student_profiles.person_id')
+                ->select([
+                    'student_profiles.id',
+                    'student_profiles.student_number',
+                    'student_people.first_name',
+                    'student_people.middle_name',
+                    'student_people.last_name',
+                ]);
+        }
+
+        if ($table === 'teacher_profiles') {
+            return DB::table('teacher_profiles')
+                ->leftJoin('people as teacher_people', 'teacher_people.id', '=', 'teacher_profiles.person_id')
+                ->select([
+                    'teacher_profiles.id',
+                    'teacher_profiles.employee_number',
+                    'teacher_people.first_name',
+                    'teacher_people.middle_name',
+                    'teacher_people.last_name',
+                ]);
+        }
+
+        if ($table === 'staff_profiles') {
+            return DB::table('staff_profiles')
+                ->leftJoin('people as staff_people', 'staff_people.id', '=', 'staff_profiles.person_id')
+                ->select([
+                    'staff_profiles.id',
+                    'staff_profiles.employee_number',
+                    'staff_people.first_name',
+                    'staff_people.middle_name',
+                    'staff_people.last_name',
+                ]);
+        }
+
+        if ($table === 'student_enrollments') {
+            return DB::table('student_enrollments')
+                ->leftJoin('student_profiles as enrollment_students', 'enrollment_students.id', '=', 'student_enrollments.student_profile_id')
+                ->leftJoin('people as enrollment_people', 'enrollment_people.id', '=', 'enrollment_students.person_id')
+                ->leftJoin('classes as enrollment_classes', 'enrollment_classes.id', '=', 'student_enrollments.class_id')
+                ->select([
+                    'student_enrollments.id',
+                    'student_enrollments.student_profile_id',
+                    'enrollment_students.student_number',
+                    'enrollment_people.first_name',
+                    'enrollment_people.middle_name',
+                    'enrollment_people.last_name',
+                    'enrollment_classes.name as class_name',
+                ]);
+        }
+
+        $columns = Schema::getColumnListing($table);
+        $labelColumns = collect(['name', 'title', 'code', 'email', 'original_name', 'first_name', 'leave_type', 'status', 'recorded_on', 'scheduled_at', 'service_type', 'description', 'occurred_on'])
+            ->filter(fn (string $column): bool => in_array($column, $columns, true))
+            ->all();
+
+        return DB::table($table)->select(array_values(array_unique([$key, ...$labelColumns])));
+    }
+
+    private function relationLabelFromRow(string $table, object $row, string $key): string
+    {
+        $personName = trim(implode(' ', array_filter([
+            $row->first_name ?? null,
+            $row->middle_name ?? null,
+            $row->last_name ?? null,
+        ])));
+
+        if (in_array($table, ['student_profiles', 'teacher_profiles', 'staff_profiles'], true)) {
+            $identifier = $table === 'student_profiles'
+                ? ($row->student_number ?? null)
+                : ($row->employee_number ?? null);
+
+            return trim($personName.($identifier ? ' · '.$identifier : ''));
+        }
+
+        if ($table === 'student_enrollments') {
+            return trim($personName.($row->class_name ? ' · '.$row->class_name : '').($row->student_number ? ' · '.$row->student_number : ''));
+        }
+
+        if ($table === 'users') {
+            return trim(($row->name ?? '').($row->email ? ' · '.$row->email : ''));
+        }
+
+        if ($table === 'roles') {
+            $roleLabels = [
+                'Administrator' => 'Administrator',
+                'Teacher' => 'Guru',
+                'Student' => 'Siswa',
+                'Counselor' => 'Konselor',
+                'PklMentor' => 'Pembimbing PKL',
+                'PklCoordinator' => 'Koordinator PKL',
+            ];
+
+            return $roleLabels[$row->name ?? ''] ?? ($row->name ?? '#'.$row->{$key});
+        }
+
+        if ($table === 'counseling_sessions') {
+            $scheduled = $row->scheduled_at ? Carbon::parse($row->scheduled_at)->format(config('app.date_format', 'd/m/Y').' H:i') : '';
+
+            return trim($scheduled.($row->service_type ? ' · '.$row->service_type : ''));
+        }
+
+        foreach (['name', 'title', 'code', 'email', 'original_name', 'leave_type', 'status', 'description'] as $candidate) {
+            if (! empty($row->{$candidate})) {
+                $label = (string) $row->{$candidate};
+                if ($candidate === 'description') {
+                    $label = Str::limit($label, 70);
+                }
+
+                return $label;
+            }
+        }
+
+        return '#'.$row->{$key};
     }
 
     private function recordFields(string $table, object $record): array
@@ -1403,7 +1768,7 @@ class ModuleController
             ->map(fn (array $column): array => [
                 'name' => $column['name'],
                 'label' => $this->fieldLabel($column['name']),
-                'value' => $record->{$column['name']} ?? null,
+                'value' => $this->displayValue($table, $column['name'], $record->{$column['name']} ?? null),
                 'json' => $this->isJsonColumn($column),
                 'type_name' => strtolower($column['type_name']),
             ])
@@ -1462,22 +1827,16 @@ class ModuleController
     {
         $table = $foreignKey['foreign_table'];
         $key = $foreignKey['foreign_columns'][0];
-        $columns = Schema::getColumnListing($table);
-        $labelColumn = collect(['name', 'title', 'code', 'email', 'first_name'])
-            ->first(fn (string $candidate): bool => in_array($candidate, $columns, true))
-            ?? $key;
-        $select = array_values(array_unique([$key, $labelColumn]));
-
         return [
             'table' => $table,
             'key' => $key,
-            'rows' => DB::table($table)
-                ->orderBy($key)
+            'rows' => $this->relationQuery($table, $key)
+                ->orderBy($table.'.'.$key)
                 ->limit(200)
-                ->get($select)
+                ->get()
                 ->map(fn (object $row): array => [
                     'value' => $row->{$key},
-                    'label' => $row->{$labelColumn}.' (#'.$row->{$key}.')',
+                    'label' => $this->relationLabelFromRow($table, $row, $key),
                 ])
                 ->all(),
         ];

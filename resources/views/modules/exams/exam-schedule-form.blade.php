@@ -3,21 +3,26 @@
 @section('title', $schedule ? 'Ubah Jadwal Ujian' : 'Buat Jadwal Ujian')
 
 @section('content')
+    @php
+        $scheduleListUrl = $isTeacher ? route('teacher.exams.schedules') : route('modules.exams.schedules');
+        $scheduleSaveUrl = $isTeacher
+            ? ($schedule ? route('teacher.exams.schedules.update', $schedule->id) : route('teacher.exams.schedules.store'))
+            : ($schedule ? route('modules.exams.schedules.update', $schedule->id) : route('modules.exams.schedules.store'));
+    @endphp
     @include('partials.page-header', [
         'title' => $schedule ? 'Ubah Jadwal Ujian' : 'Buat Jadwal Ujian',
         'description' => 'Atur asesmen, waktu, kelas peserta, serta daftar soal dan bobot nilainya.',
         'breadcrumbs' => [
             ['label' => 'Beranda', 'url' => route('home')],
-            ['label' => 'Ruang kerja', 'url' => route('modules.index')],
-            ['label' => 'Ujian', 'url' => route('modules.show', 'exams')],
-            ['label' => 'Kelola Ujian', 'url' => route('modules.exams.schedules')],
+            ...($isTeacher ? [] : [['label' => 'Ruang kerja', 'url' => route('modules.index')], ['label' => 'Ujian', 'url' => route('modules.show', 'exams')]]),
+            ['label' => 'Kelola Ujian', 'url' => $scheduleListUrl],
             ['label' => $schedule ? 'Ubah Jadwal' : 'Buat Jadwal'],
         ],
-        'actions' => new \Illuminate\Support\HtmlString('<a class="button button-secondary" href="'.route('modules.exams.schedules').'">Kembali</a>'),
+        'actions' => new \Illuminate\Support\HtmlString('<a class="button button-secondary" href="'.$scheduleListUrl.'">Kembali</a>'),
     ])
-    @include('modules.exams.partials.navigation')
+    @if ($isTeacher) @include('teacher.exams.partials.navigation') @else @include('modules.exams.partials.navigation') @endif
     <section class="panel module-record-panel">
-        <form method="post" action="{{ $schedule ? route('modules.exams.schedules.update', $schedule->id) : route('modules.exams.schedules.store') }}" class="exam-schedule-form">
+        <form method="post" action="{{ $scheduleSaveUrl }}" class="exam-schedule-form">
             @csrf
             @if ($schedule) @method('PUT') @endif
             <div class="exam-form-grid">
@@ -33,9 +38,13 @@
                         @endif
                     </select>
                 </label>
+                @if ($isTeacher)
+                    <input type="hidden" name="created_by" value="{{ $teachers->first()->id }}">
+                @else
                 <label data-regular-only>Guru penanggung jawab
                     <select name="created_by" required><option value="">Pilih guru</option>@foreach ($teachers as $teacher)<option value="{{ $teacher->id }}" @selected(old('created_by', $schedule->created_by ?? '') == $teacher->id)>{{ $teacher->name }}</option>@endforeach</select>
                 </label>
+                @endif
                 <label data-regular-only>Mata pelajaran
                     <select name="subject_id" data-schedule-subject required><option value="">Pilih mata pelajaran</option>@foreach ($subjects as $subject)<option value="{{ $subject->id }}" @selected(old('subject_id', $schedule->subject_id ?? '') == $subject->id)>{{ $subject->name }}</option>@endforeach</select>
                 </label>
@@ -115,7 +124,7 @@
                 </div>
             </fieldset>
             <label class="exam-check-line" data-regular-only><input type="checkbox" name="show_scores" value="1" @checked(old('show_scores', $schedule->show_scores ?? false))> Tampilkan nilai setelah ujian selesai</label>
-            <div class="exam-form-actions"><a class="button button-secondary" href="{{ route('modules.exams.schedules') }}">Batal</a><x-ui.button type="submit">{{ $schedule ? 'Simpan Perubahan' : 'Buat Jadwal' }}</x-ui.button></div>
+            <div class="exam-form-actions"><a class="button button-secondary" href="{{ $scheduleListUrl }}">Batal</a><x-ui.button type="submit">{{ $schedule ? 'Simpan Perubahan' : 'Buat Jadwal' }}</x-ui.button></div>
         </form>
     </section>
     <script>

@@ -63,9 +63,12 @@ class AuthenticationAndSettingsTest extends TestCase
         $accounts = [
             'Administrator' => 'administrator@sintesadigital.test',
             'Teacher' => 'teacher@sintesadigital.test',
+            'Counselor' => 'counselor@sintesadigital.test',
             'Student' => 'student@sintesadigital.test',
             'Staff' => 'staff@sintesadigital.test',
             'Guardian' => 'guardian@sintesadigital.test',
+            'PklMentor' => 'industry-mentor@sintesadigital.test',
+            'PklCoordinator' => 'pkl-coordinator@sintesadigital.test',
         ];
 
         $this->assertSame(count($accounts), User::query()->count());
@@ -146,6 +149,8 @@ class AuthenticationAndSettingsTest extends TestCase
         $this->get(route('profile.edit'))
             ->assertOk()
             ->assertSee('Pengaturan pribadi')
+            ->assertSee('Bahasa Indonesia')
+            ->assertSee('English')
             ->assertSee('href="#name"', false)
             ->assertSee('href="#email"', false);
     }
@@ -360,6 +365,7 @@ class AuthenticationAndSettingsTest extends TestCase
             'email' => $user->email,
             'timezone' => 'Asia/Makassar',
             'date_format' => 'Y-m-d',
+            'language' => 'en',
             'appearance_mode' => 'dark',
             'appearance_density' => 'compact',
             'appearance_theme' => 'emerald',
@@ -375,11 +381,18 @@ class AuthenticationAndSettingsTest extends TestCase
             'preference_key' => 'appearance_theme',
             'value' => '"emerald"',
         ]);
+        $this->assertDatabaseHas('user_preferences', [
+            'user_id' => $user->id,
+            'preference_key' => 'language',
+            'value' => '"en"',
+        ]);
         $this->get(route('home'))
             ->assertOk()
             ->assertSee('data-appearance-mode="dark"', false)
             ->assertSee('data-appearance-density="compact"', false)
-            ->assertSee('data-appearance-theme="emerald"', false);
+            ->assertSee('data-appearance-theme="emerald"', false)
+            ->assertSee('--canvas: #101d19', false);
+        $this->assertSame('en', app()->getLocale());
         $this->assertSame('Y-m-d', config('app.date_format'));
         $this->assertSame('Asia/Makassar', date_default_timezone_get());
 

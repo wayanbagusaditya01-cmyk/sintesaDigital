@@ -3,20 +3,32 @@
 @section('title', $resource['label'])
 
 @section('content')
-    @include('partials.page-header', [
-        'title' => $resource['label'],
-        'description' => 'Rincian data dari modul '.$module['name'].'.',
-        'breadcrumbs' => [
-            ['label' => 'Beranda', 'url' => route('home')],
-            ['label' => 'Ruang kerja', 'url' => route('modules.index')],
-            ['label' => $module['name'], 'url' => $workspaceUrl],
-            ['label' => $resource['label'], 'url' => $resourceIndexUrl],
-            ['label' => 'Rincian'],
-        ],
-        'actions' => $editable
-            ? new \Illuminate\Support\HtmlString('<a class="button" href="'.$editUrl.'">Ubah data</a>')
-            : null,
-    ])
+    @if ($moduleKey === 'student-affairs')
+        <div class="student-affairs-admin">
+        @include('modules.partials.student-affairs-admin-header', [
+            'adminTitle' => $resource['label'],
+            'adminDescription' => 'Tinjau rincian data '.$resource['label'].' pada area administrasi Kesiswaan.',
+            'adminEyebrow' => 'RINCIAN ADMINISTRASI KESISWAAN',
+            'adminActions' => $editable
+                ? [['label' => 'Ubah data', 'url' => $editUrl], ['label' => 'Kembali ke daftar', 'url' => $resourceIndexUrl, 'secondary' => true]]
+                : [['label' => 'Kembali ke daftar', 'url' => $resourceIndexUrl, 'secondary' => true]],
+        ])
+    @else
+        @include('partials.page-header', [
+            'title' => $resource['label'],
+            'description' => 'Rincian data dari modul '.$module['name'].'.',
+            'breadcrumbs' => [
+                ['label' => 'Beranda', 'url' => route('home')],
+                ['label' => 'Ruang kerja', 'url' => route('modules.index')],
+                ['label' => $module['name'], 'url' => $workspaceUrl],
+                ['label' => $resource['label'], 'url' => $resourceIndexUrl],
+                ['label' => 'Rincian'],
+            ],
+            'actions' => $editable
+                ? new \Illuminate\Support\HtmlString('<a class="button" href="'.$editUrl.'">Ubah data</a>')
+                : null,
+        ])
+    @endif
 
     @include('modules.partials.record-subpages')
 
@@ -48,4 +60,7 @@
             <x-ui.button :href="$resourceIndexUrl" variant="secondary">Kembali ke daftar data</x-ui.button>
         </div>
     </section>
+    @if ($moduleKey === 'student-affairs')
+        </div>
+    @endif
 @endsection

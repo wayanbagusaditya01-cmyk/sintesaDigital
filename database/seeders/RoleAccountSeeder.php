@@ -31,6 +31,12 @@ class RoleAccountSeeder extends Seeder
                 'email' => 'teacher@sintesadigital.test',
             ],
             [
+                'role' => 'Counselor',
+                'description' => 'Konselor dan Guru BK Kesiswaan.',
+                'name' => 'Akun Konselor',
+                'email' => 'counselor@sintesadigital.test',
+            ],
+            [
                 'role' => 'Student',
                 'description' => 'Pengguna dengan peran siswa.',
                 'name' => 'Akun Siswa',
@@ -47,6 +53,18 @@ class RoleAccountSeeder extends Seeder
                 'description' => 'Pengguna dengan peran orang tua atau wali.',
                 'name' => 'Akun Orang Tua',
                 'email' => 'guardian@sintesadigital.test',
+            ],
+            [
+                'role' => 'PklMentor',
+                'description' => 'Pembimbing industri pada modul PKL.',
+                'name' => 'Pembimbing Industri Demo',
+                'email' => 'industry-mentor@sintesadigital.test',
+            ],
+            [
+                'role' => 'PklCoordinator',
+                'description' => 'Koordinator operasional modul PKL.',
+                'name' => 'Koordinator PKL Demo',
+                'email' => 'pkl-coordinator@sintesadigital.test',
             ],
         ];
 
