@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Student;
 
 use App\Support\AssessmentFormExport;
+use App\Support\PklNotification;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -18,6 +19,96 @@ use Illuminate\View\View;
 
 class InternshipController
 {
+    public function coverLetter(Request $request): View
+    {
+        $student = $this->studentContext($request);
+        $coverLetter = DB::table('pkl_cover_letter_requests')
+            ->where('student_profile_id', $student->student_profile_id)
+            ->first();
+
+        return view('student.internships.cover-letter', compact('student', 'coverLetter'));
+    }
+
+    public function saveCoverLetter(Request $request): RedirectResponse
+    {
+        $student = $this->studentContext($request);
+        $values = $request->validate([
+            'full_name' => ['required', 'string', 'max:150'],
+            'student_number' => ['required', 'string', 'max:50'],
+            'class_name' => ['required', 'string', 'max:100'],
+            'major_name' => ['required', 'string', 'max:150'],
+            'company_name' => ['required', 'string', 'max:150'],
+            'company_address' => ['required', 'string', 'max:5000'],
+            'company_leader_name' => ['required', 'string', 'max:150'],
+            'industry_mentor_name' => ['nullable', 'string', 'max:150'],
+            'starts_on' => ['required', 'date'],
+            'ends_on' => ['required', 'date', 'after_or_equal:starts_on'],
+            'principal_name' => ['required', 'string', 'max:150'],
+            'school_mentor_name' => ['required', 'string', 'max:150'],
+            'letter_number' => ['required', 'string', 'max:100'],
+            'letter_date' => ['required', 'date'],
+            'purpose' => ['required', 'string', 'max:255'],
+            'company_phone' => ['nullable', 'string', 'max:32'],
+            'company_email' => ['nullable', 'email', 'max:255'],
+            'work_position' => ['nullable', 'string', 'max:150'],
+            'student_count' => ['required', 'integer', 'min:1', 'max:999'],
+            'additional_notes' => ['nullable', 'string', 'max:5000'],
+        ]);
+
+        $existing = DB::table('pkl_cover_letter_requests')
+            ->where('student_profile_id', $student->student_profile_id)
+            ->first();
+        $values = [...$values, 'status' => 'submitted', 'updated_at' => now()];
+
+        if ($existing) {
+            DB::table('pkl_cover_letter_requests')->where('id', $existing->id)->update($values);
+            $coverLetterId = $existing->id;
+        } else {
+            $coverLetterId = DB::table('pkl_cover_letter_requests')->insertGetId([
+                ...$values,
+                'student_profile_id' => $student->student_profile_id,
+                'created_at' => now(),
+            ]);
+        }
+
+        PklNotification::forCoordinators(
+            $existing ? 'Pembaruan Surat Pengantar PKL' : 'Pengajuan Surat Pengantar PKL Baru',
+            implode("\n", [
+                'Siswa: '.$values['full_name'],
+                'NIS/NISN: '.$values['student_number'],
+                'Kelas/Jurusan: '.$values['class_name'].' / '.$values['major_name'],
+                'Tempat PKL: '.$values['company_name'],
+                'Pimpinan: '.$values['company_leader_name'],
+                'Periode: '.Carbon::parse($values['starts_on'])->format('d/m/Y').' - '.Carbon::parse($values['ends_on'])->format('d/m/Y'),
+                'Pembimbing industri: '.($values['industry_mentor_name'] ?: 'Belum ditentukan'),
+                'Nomor surat: '.$values['letter_number'],
+                'Keperluan: '.$values['purpose'],
+            ]),
+            route('modules.internships.home'),
+            $coverLetterId,
+        );
+
+        return redirect()->route('student.pkl.cover-letter')->with('success', 'Data surat pengantar PKL berhasil disimpan.');
+    }
+
+    public function cvTemplate(): View
+    {
+        return view('student.internships.cv-template', ['templates' => $this->cvTemplateCatalog()]);
+    }
+
+    public function downloadCvTemplate(string $template): \Symfony\Component\HttpFoundation\BinaryFileResponse
+    {
+        $definition = collect($this->cvTemplateCatalog())->firstWhere('slug', $template);
+        abort_unless($definition, 404);
+
+        $path = resource_path('documents/cv-templates/'.$definition['filename']);
+        abort_unless(is_file($path), 404, 'File template CV tidak ditemukan.');
+
+        return response()->download($path, $definition['filename'], [
+            'Content-Type' => 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+        ]);
+    }
+
     public function dashboard(Request $request): View
     {
         $studentId = $this->studentId($request);
@@ -283,6 +374,45 @@ class InternshipController
         abort_unless($profileId, 403, 'Profil siswa aktif tidak ditemukan.');
 
         return (int) $profileId;
+    }
+
+    private function studentContext(Request $request): object
+    {
+        $studentId = $this->studentId($request);
+
+        return DB::table('student_profiles')
+            ->join('people', 'people.id', '=', 'student_profiles.person_id')
+            ->leftJoin('student_enrollments', function ($join): void {
+                $join->on('student_enrollments.student_profile_id', '=', 'student_profiles.id')
+                    ->where('student_enrollments.status', 'active');
+            })
+            ->leftJoin('classes', 'classes.id', '=', 'student_enrollments.class_id')
+            ->leftJoin('departments', 'departments.id', '=', 'classes.department_id')
+            ->where('student_profiles.id', $studentId)
+            ->first([
+                'student_profiles.id as student_profile_id',
+                'student_profiles.student_number',
+                'student_profiles.national_student_number',
+                DB::raw("TRIM(CONCAT_WS(' ', people.first_name, people.middle_name, people.last_name)) as full_name"),
+                'classes.name as class_name',
+                'departments.name as major_name',
+                DB::raw('(SELECT principal_name FROM school_profile ORDER BY id LIMIT 1) as principal_name'),
+            ]) ?: abort(403, 'Profil siswa tidak ditemukan.');
+    }
+
+    private function cvTemplateCatalog(): array
+    {
+        return [
+            ['slug' => 'umum-ats', 'name' => 'CV PKL Umum ATS', 'description' => 'Format umum yang ringkas dan mudah dibaca sistem rekrutmen.', 'filename' => 'template-cv-umum-ats.docx', 'preview' => 'umum-ats', 'source' => 'Koleksi Sintesa', 'license' => 'Internal'],
+            ['slug' => 'siswa-smk-praktik', 'name' => 'CV Siswa SMK Praktik', 'description' => 'Menonjolkan pendidikan, praktik, keterampilan, dan kesiapan PKL.', 'filename' => 'template-cv-siswa-smk-praktik.docx', 'preview' => 'siswa-smk-praktik', 'source' => 'Koleksi Sintesa', 'license' => 'Internal'],
+            ['slug' => 'pplg-rpl', 'name' => 'CV PPLG atau RPL', 'description' => 'Template untuk siswa pengembang perangkat lunak dan produk digital.', 'filename' => 'template-cv-pplg-rpl.docx', 'preview' => 'pplg-rpl', 'source' => 'Koleksi Sintesa', 'license' => 'Internal'],
+            ['slug' => 'dkv-kreatif', 'name' => 'CV DKV Kreatif', 'description' => 'Ruang yang lebih kuat untuk karya, software, dan pengalaman kreatif.', 'filename' => 'template-cv-dkv-kreatif.docx', 'preview' => 'dkv-kreatif', 'source' => 'Koleksi Sintesa', 'license' => 'Internal'],
+            ['slug' => 'tjkt-jaringan', 'name' => 'CV TJKT Jaringan', 'description' => 'Cocok untuk profil jaringan, infrastruktur, dan dukungan teknis.', 'filename' => 'template-cv-tjkt-jaringan.docx', 'preview' => 'tjkt-jaringan', 'source' => 'Koleksi Sintesa', 'license' => 'Internal'],
+            ['slug' => 'bisnis-digital', 'name' => 'CV Bisnis Digital', 'description' => 'Menata pengalaman pemasaran, bisnis, administrasi, dan digital.', 'filename' => 'template-cv-bisnis-digital.docx', 'preview' => 'bisnis-digital', 'source' => 'Koleksi Sintesa', 'license' => 'Internal'],
+            ['slug' => 'multidisiplin-jurusan', 'name' => 'CV Multidisiplin Jurusan', 'description' => 'Fleksibel untuk siswa dengan kombinasi pengalaman lintas bidang.', 'filename' => 'template-cv-multidisiplin-jurusan.docx', 'preview' => 'multidisiplin-jurusan', 'source' => 'Koleksi Sintesa', 'license' => 'Internal'],
+            ['slug' => 'berbasis-portofolio', 'name' => 'CV Berbasis Portofolio', 'description' => 'Mengutamakan proyek, karya, pencapaian, dan tautan portofolio.', 'filename' => 'template-cv-berbasis-portofolio.docx', 'preview' => 'berbasis-portofolio', 'source' => 'Koleksi Sintesa', 'license' => 'Internal'],
+            ['slug' => 'ringkas-1-halaman', 'name' => 'CV Ringkas 1 Halaman', 'description' => 'Format padat untuk menyampaikan profil siswa secara cepat.', 'filename' => 'template-cv-ringkas-1-halaman.docx', 'preview' => 'ringkas-1-halaman', 'source' => 'Koleksi Sintesa', 'license' => 'Internal'],
+        ];
     }
 
     private function studentPlacement(int $studentId): ?object

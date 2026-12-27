@@ -28,6 +28,8 @@ Route::middleware(['auth', 'user.settings'])->group(function (): void {
     Route::put('/profile/security', [SettingsController::class, 'updatePassword'])->name('profile.password');
 
     Route::middleware('pkl.manager')->prefix('modules/internships')->name('modules.internships.')->controller(InternshipPagesController::class)->group(function (): void {
+        Route::get('/notifications/{notification}/export', [\App\Http\Controllers\Modules\PklCoverLetterExportController::class, '__invoke'])->whereNumber('notification')->name('notifications.export');
+        Route::post('/notifications/{notification}/action', [\App\Http\Controllers\Modules\PklCoverLetterActionController::class, 'store'])->whereNumber('notification')->name('notifications.action');
         Route::get('/', [ModuleController::class, 'internshipHome'])->name('home');
         Route::get('/{page}/create', 'create')->whereIn('page', ['periods', 'places', 'mentors', 'placements'])->name('create');
         Route::get('/{page}/{record}/edit', 'edit')->whereIn('page', ['periods', 'places', 'mentors', 'placements'])->whereNumber('record')->name('edit');
@@ -194,6 +196,10 @@ Route::middleware(['auth', 'user.settings'])->group(function (): void {
     });
     Route::middleware(['role.profile:Student', 'module.enabled:internships'])->prefix('student/pkl')->name('student.pkl.')->controller(StudentInternshipController::class)->group(function (): void {
         Route::get('/', 'dashboard')->name('dashboard');
+        Route::get('/surat-pengantar', 'coverLetter')->name('cover-letter');
+        Route::post('/surat-pengantar', 'saveCoverLetter')->name('cover-letter.store');
+        Route::get('/template-cv', 'cvTemplate')->name('cv-template');
+        Route::get('/template-cv/{template}/download', 'downloadCvTemplate')->where('template', '[a-z0-9-]+')->name('cv-template.download');
         Route::get('/penempatan', 'placement')->name('placement');
         Route::get('/presensi', 'attendance')->name('attendance');
         Route::post('/presensi/masuk', 'checkIn')->middleware('throttle:30,1')->name('attendance.check-in');
@@ -207,6 +213,7 @@ Route::middleware(['auth', 'user.settings'])->group(function (): void {
         Route::get('/nilai', 'grades')->name('grades');
         Route::get('/nilai/form', 'gradeForm')->name('grades.form');
         Route::get('/notifikasi', [PklNotificationController::class, 'index'])->name('notifications');
+        Route::get('/notifikasi/{notification}/surat', [PklNotificationController::class, 'downloadLetter'])->whereNumber('notification')->name('notifications.letter');
         Route::patch('/notifikasi/{notification}/baca', [PklNotificationController::class, 'read'])->whereNumber('notification')->name('notifications.read');
         Route::post('/notifikasi/baca-semua', [PklNotificationController::class, 'readAll'])->name('notifications.read-all');
     });

@@ -5,10 +5,27 @@ namespace App\Http\Controllers\Student;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 use Illuminate\View\View;
 
 class PklNotificationController
 {
+    public function downloadLetter(Request $request, int $notification): StreamedResponse
+    {
+        $letter = DB::table('notifications')
+            ->join('pkl_cover_letter_requests', 'pkl_cover_letter_requests.id', '=', 'notifications.pkl_cover_letter_request_id')
+            ->join('student_profiles', 'student_profiles.id', '=', 'pkl_cover_letter_requests.student_profile_id')
+            ->join('users', 'users.person_id', '=', 'student_profiles.person_id')
+            ->where('notifications.id', $notification)->where('notifications.user_id', $request->user()->id)
+            ->where('users.id', $request->user()->id)->where('notifications.type', 'pkl')
+            ->where('pkl_cover_letter_requests.status', 'sent')
+            ->first(['pkl_cover_letter_requests.letter_file_path', 'pkl_cover_letter_requests.letter_file_name']);
+        abort_unless($letter?->letter_file_path && Storage::disk('local')->exists($letter->letter_file_path), 404);
+
+        return Storage::disk('local')->download($letter->letter_file_path, $letter->letter_file_name);
+    }
+
     public function index(Request $request): View
     {
         $unread = $request->boolean('unread');
