@@ -56,6 +56,62 @@ class InternshipUserFlowTest extends TestCase
         $this->get(route('modules.internships.index', 'journals'))->assertForbidden();
     }
 
+    public function test_student_can_submit_cover_letter_request_and_open_cv_template(): void
+    {
+        $this->actingAs(User::where('email', 'student@sintesadigital.test')->firstOrFail());
+
+        $this->get(route('student.pkl.cover-letter'))
+            ->assertOk()
+            ->assertSee('Surat Pengantar PKL')
+            ->assertSee('Nama lengkap siswa');
+        $this->get(route('student.pkl.cv-template'))
+            ->assertOk()
+            ->assertSee('Template CV');
+
+        $this->post(route('student.pkl.cover-letter.store'), [
+            'full_name' => 'Nadia Putri',
+            'student_number' => 'DEMO-SIS-001',
+            'class_name' => 'XI RPL 1',
+            'major_name' => 'Rekayasa Perangkat Lunak',
+            'company_name' => 'PT Contoh Teknologi',
+            'company_address' => 'Jl. Contoh No. 20, Kota Contoh',
+            'company_leader_name' => 'Sinta Teknologi',
+            'industry_mentor_name' => 'Rudi Pembimbing',
+            'starts_on' => '2026-04-01',
+            'ends_on' => '2026-06-30',
+            'principal_name' => 'Budi Santoso',
+            'school_mentor_name' => 'Ayu Pratama',
+            'letter_number' => '421/PKL/001',
+            'letter_date' => '2026-03-16',
+            'purpose' => 'Permohonan Praktik Kerja Lapangan',
+            'company_phone' => '0215550102',
+            'company_email' => 'hr@contoh.test',
+            'work_position' => 'Pengembangan perangkat lunak',
+            'student_count' => 1,
+            'additional_notes' => 'Mohon konfirmasi kesediaan menerima siswa PKL.',
+        ])->assertRedirect(route('student.pkl.cover-letter'));
+
+        $this->assertDatabaseHas('pkl_cover_letter_requests', [
+            'student_number' => 'DEMO-SIS-001',
+            'company_name' => 'PT Contoh Teknologi',
+            'status' => 'submitted',
+        ]);
+    }
+
+    public function test_student_can_view_and_download_all_cv_templates(): void
+    {
+        $this->actingAs(User::where('email', 'student@sintesadigital.test')->firstOrFail());
+
+        $response = $this->get(route('student.pkl.cv-template'));
+        $response->assertOk()->assertSee('Navy Sidebar')->assertSee('Bold Header')->assertSee('Unduh .docx');
+
+        foreach (['navy-sidebar', 'teal-modern', 'monochrome', 'executive-serif', 'coral-creative', 'blue-ats', 'academic-grid', 'forest-profile', 'bold-header'] as $template) {
+            $this->get(route('student.pkl.cv-template.download', $template))
+                ->assertOk()
+                ->assertHeader('content-type', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
+        }
+    }
+
     public function test_student_gps_check_in_and_check_out_enforce_location_radius(): void
     {
         $this->actingAs(User::where('email', 'student@sintesadigital.test')->firstOrFail());

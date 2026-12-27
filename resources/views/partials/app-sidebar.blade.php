@@ -37,6 +37,8 @@
             @endif
             @if (\Illuminate\Support\Facades\DB::table('modules')->join('school_modules', 'school_modules.module_id', '=', 'modules.id')->where('modules.module_key', 'internships')->where('school_modules.is_enabled', true)->exists())
                 <span class="nav-caption">RUANG PKL</span>
+                <a class="nav-link {{ request()->routeIs('student.pkl.cover-letter*') ? 'is-active' : '' }}" href="{{ route('student.pkl.cover-letter') }}"><x-ui.module-icon name="clipboard" class="sidebar-module-icon" /><span class="nav-link-label">Surat Pengantar</span></a>
+                <a class="nav-link {{ request()->routeIs('student.pkl.cv-template') ? 'is-active' : '' }}" href="{{ route('student.pkl.cv-template') }}"><x-ui.module-icon name="book" class="sidebar-module-icon" /><span class="nav-link-label">Template CV</span></a>
                 <a class="nav-link {{ request()->routeIs('student.pkl.dashboard') ? 'is-active' : '' }}" href="{{ route('student.pkl.dashboard') }}"><x-ui.module-icon name="briefcase" class="sidebar-module-icon" /><span class="nav-link-label">PKL Saya</span></a>
                 <a class="nav-link {{ request()->routeIs('student.pkl.placement') ? 'is-active' : '' }}" href="{{ route('student.pkl.placement') }}"><x-ui.module-icon name="map" class="sidebar-module-icon" /><span class="nav-link-label">Penempatan</span></a>
                 <a class="nav-link {{ request()->routeIs('student.pkl.attendance') ? 'is-active' : '' }}" href="{{ route('student.pkl.attendance') }}"><x-ui.module-icon name="calendar" class="sidebar-module-icon" /><span class="nav-link-label">Presensi PKL</span></a>
